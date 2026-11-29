@@ -19,6 +19,8 @@ services:
       CORE_DATABASE_ROLE: ${CORE_DATABASE_ROLE:?The existing Core runtime SQL role is required}
       OIDC_ISSUER: ${OIDC_ISSUER:?OIDC is required for self-registration}
       PROVISIONER_SHARED_SECRET: ${PROVISIONER_SHARED_SECRET:?A dedicated provisioner secret is required}
+      LOVIT_PILOT_ORIGIN: ${LOVIT_PILOT_ORIGIN:-}
+      LOVIT_PILOT_SERVICE_KEY: ${LOVIT_PILOT_SERVICE_KEY:-}
       HTTP_ADDR: :8083
     depends_on:
       postgres:

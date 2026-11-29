@@ -95,14 +95,21 @@ func (p *Platform) Provision(ctx context.Context, name, email, password, parent,
 }
 
 func (p *Platform) RegisterFamily(ctx context.Context, issuer, subject string, input domain.FamilyRegistration, coreRole string) (int64, error) {
+	return p.RegisterFamilyWithPilot(ctx, issuer, subject, input, coreRole, nil)
+}
+
+func (p *Platform) RegisterFamilyWithPilot(ctx context.Context, issuer, subject string, input domain.FamilyRegistration, coreRole string, expires *time.Time) (int64, error) {
 	input, err := input.Normalize()
 	if err != nil || !validIdentity(issuer, subject) || coreRole == "" {
 		return 0, domain.ErrInvalidInput
 	}
-	return p.provision(ctx, input.Name, "", "", input.ParentName, input.PIN, "self-registration", false, &registrationIdentity{issuer, subject, coreRole})
+	return p.provision(ctx, input.Name, "", "", input.ParentName, input.PIN, "self-registration", false, &registrationIdentity{issuer, subject, coreRole, expires})
 }
 
-type registrationIdentity struct{ issuer, subject, coreRole string }
+type registrationIdentity struct {
+	issuer, subject, coreRole string
+	pilotUntil                *time.Time
+}
 
 func (p *Platform) provision(ctx context.Context, name, email, password, parent, pin, operator string, legacy bool, registration *registrationIdentity) (int64, error) {
 	var hash []byte
@@ -202,6 +209,8 @@ func (p *Platform) provision(ctx context.Context, name, email, password, parent,
 	var expiry *time.Time = &until
 	if legacy {
 		expiry = nil
+	} else if registration != nil && registration.pilotUntil != nil && registration.pilotUntil.After(until) {
+		expiry = registration.pilotUntil
 	}
 	childLimit := 3
 	if legacy {
