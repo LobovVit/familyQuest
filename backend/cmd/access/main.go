@@ -66,10 +66,17 @@ func main() {
 		if os.Getenv("PROVISIONER_SHARED_SECRET") == os.Getenv("ACCESS_SHARED_SECRET") {
 			log.Fatal("provisioner requires a separate service secret")
 		}
-		gateway.Registrar, e = provisioning.NewClient(os.Getenv("PROVISIONER_ORIGIN"), os.Getenv("PROVISIONER_SHARED_SECRET"))
+		client, e := provisioning.NewClient(os.Getenv("PROVISIONER_ORIGIN"), os.Getenv("PROVISIONER_SHARED_SECRET"))
 		if e != nil {
 			log.Fatal(e)
 		}
+		if origin, key := os.Getenv("LOVIT_PILOT_ORIGIN"), os.Getenv("LOVIT_PILOT_SERVICE_KEY"); origin != "" || key != "" {
+			client.Pilot, e = provisioning.NewPilotReader(origin, key)
+			if e != nil {
+				log.Fatal(e)
+			}
+		}
+		gateway.Registrar = client
 	}
 	if key := os.Getenv("LOVIT_READ_TOKEN"); key != "" {
 		if gateway.SSO == nil {

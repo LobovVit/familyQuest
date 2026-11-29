@@ -23,10 +23,14 @@ const Path = "/internal/families"
 type Registrar interface {
 	RegisterFamily(context.Context, string, string, domain.FamilyRegistration) (int64, error)
 }
+type pilotRegistrar interface {
+	RegisterFamilyWithPilot(context.Context, string, string, domain.FamilyRegistration, *time.Time) (int64, error)
+}
 type request struct {
-	Issuer  string                    `json:"issuer"`
-	Subject string                    `json:"subject"`
-	Family  domain.FamilyRegistration `json:"family"`
+	Issuer     string                    `json:"issuer"`
+	Subject    string                    `json:"subject"`
+	Family     domain.FamilyRegistration `json:"family"`
+	PilotUntil *time.Time                `json:"pilotUntil,omitempty"`
 }
 type result struct {
 	FamilyID int64 `json:"familyId"`
@@ -71,7 +75,17 @@ func Handler(registrar Registrar, issuer, secret string) (http.Handler, error) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		defer cancel()
-		family, err := registrar.RegisterFamily(ctx, in.Issuer, in.Subject, in.Family)
+		var family int64
+		if in.PilotUntil == nil {
+			family, err = registrar.RegisterFamily(ctx, in.Issuer, in.Subject, in.Family)
+		} else {
+			pilot, ok := registrar.(pilotRegistrar)
+			if !ok || in.PilotUntil.After(time.Now().Add(336*time.Hour+time.Minute)) {
+				w.WriteHeader(400)
+				return
+			}
+			family, err = pilot.RegisterFamilyWithPilot(ctx, in.Issuer, in.Subject, in.Family, in.PilotUntil)
+		}
 		switch {
 		case errors.Is(err, domain.ErrInvalidInput):
 			w.WriteHeader(400)
@@ -89,6 +103,7 @@ func Handler(registrar Registrar, issuer, secret string) (http.Handler, error) {
 type Client struct {
 	origin, secret string
 	http           *http.Client
+	Pilot          *PilotReader
 }
 
 func NewClient(origin, secret string) (*Client, error) {
@@ -99,10 +114,18 @@ func NewClient(origin, secret string) (*Client, error) {
 	u.Path = Path
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
-	return &Client{u.String(), secret, &http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Client{origin: u.String(), secret: secret, http: &http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 func (c *Client) RegisterFamily(ctx context.Context, issuer, subject string, family domain.FamilyRegistration) (int64, error) {
-	body, err := json.Marshal(request{issuer, subject, family})
+	in := request{Issuer: issuer, Subject: subject, Family: family}
+	if c.Pilot != nil {
+		until, err := c.Pilot.Until(ctx, issuer, subject)
+		if err != nil {
+			return 0, err
+		}
+		in.PilotUntil = until
+	}
+	body, err := json.Marshal(in)
 	if err != nil {
 		return 0, err
 	}
