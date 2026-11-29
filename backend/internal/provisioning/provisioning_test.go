@@ -2,9 +2,12 @@ package provisioning
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lobov/familyquest/backend/internal/domain"
 )
@@ -56,5 +59,59 @@ func TestPrivateRegistrationBoundary(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatal("unauthorized provisioner call", calls)
+	}
+}
+
+type pilotTestRegistrar struct {
+	regularCalls int
+	pilotUntil   *time.Time
+}
+
+func (r *pilotTestRegistrar) RegisterFamily(context.Context, string, string, domain.FamilyRegistration) (int64, error) {
+	r.regularCalls++
+	return 9, nil
+}
+
+func (r *pilotTestRegistrar) RegisterFamilyWithPilot(_ context.Context, _, _ string, _ domain.FamilyRegistration, until *time.Time) (int64, error) {
+	r.pilotUntil = until
+	return 10, nil
+}
+
+func TestPilotExpiryCrossesPrivateRegistrationBoundary(t *testing.T) {
+	issuer := "https://issuer.example"
+	key := strings.Repeat("k", 40)
+	until := time.Now().Add(24 * time.Hour).UTC().Truncate(time.Second)
+	portal := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/v1/registration-pilot/check" || r.Header.Get("Authorization") != "Bearer "+key {
+			t.Error("unexpected portal request")
+		}
+		var input map[string]string
+		if json.NewDecoder(r.Body).Decode(&input) != nil || input["issuer"] != issuer || input["subject"] != "pilot-user" {
+			t.Error("unexpected pilot identity")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]time.Time{"pilotUntil": until})
+	}))
+	defer portal.Close()
+	reader, err := NewPilotReader(portal.URL, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader.client = portal.Client()
+	registrar := &pilotTestRegistrar{}
+	secret := strings.Repeat("p", 40)
+	handler, err := Handler(registrar, issuer, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	private := httptest.NewServer(handler)
+	defer private.Close()
+	client, err := NewClient(private.URL, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Pilot = reader
+	familyID, err := client.RegisterFamily(context.Background(), issuer, "pilot-user", domain.FamilyRegistration{Name: "Пилот", ParentName: "Родитель", PIN: "739281"})
+	if err != nil || familyID != 10 || registrar.regularCalls != 0 || registrar.pilotUntil == nil || !registrar.pilotUntil.Equal(until) {
+		t.Fatal(familyID, registrar, err)
 	}
 }
