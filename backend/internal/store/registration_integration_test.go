@@ -76,6 +76,17 @@ func TestSelfRegistrationEndToEnd(t *testing.T) {
 	if err = p.ConfigureAccess(ctx, accessRole); err != nil {
 		t.Fatal(err)
 	}
+	pilotUntil := time.Now().UTC().Add(336 * time.Hour).Truncate(time.Microsecond)
+	pilotID, err := p.RegisterFamilyWithPilot(ctx, "https://pilot.example", "new-"+suffix,
+		domain.FamilyRegistration{Name: "Пилотная семья", ParentName: "Родитель", PIN: "739281"}, coreRole, &pilotUntil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids = append(ids, pilotID)
+	pilot, err := p.Subscription(ctx, pilotID)
+	if err != nil || !pilot.Access || pilot.Paid || pilot.AccessUntil == nil || !pilot.AccessUntil.Equal(pilotUntil) {
+		t.Fatal(pilot, err)
+	}
 	openRole := func(role string) *Store {
 		u, _ := url.Parse(databaseURL)
 		u.User = url.UserPassword(role, "registration-test-only")

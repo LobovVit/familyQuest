@@ -18,10 +18,18 @@ import (
 type registrar struct {
 	platform *store.Platform
 	coreRole string
+	pilot    *provisioning.PilotReader
 }
 
 func (r registrar) RegisterFamily(ctx context.Context, issuer, subject string, input domain.FamilyRegistration) (int64, error) {
-	return r.platform.RegisterFamily(ctx, issuer, subject, input, r.coreRole)
+	if r.pilot == nil {
+		return r.platform.RegisterFamily(ctx, issuer, subject, input, r.coreRole)
+	}
+	until, err := r.pilot.Until(ctx, issuer, subject)
+	if err != nil {
+		return 0, err
+	}
+	return r.platform.RegisterFamilyWithPilot(ctx, issuer, subject, input, r.coreRole, until)
 }
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -35,7 +43,14 @@ func main() {
 	if role == "" {
 		log.Fatal("CORE_DATABASE_ROLE is required")
 	}
-	handler, err := provisioning.Handler(registrar{store.NewPlatform(db), role}, os.Getenv("OIDC_ISSUER"), os.Getenv("PROVISIONER_SHARED_SECRET"))
+	var pilot *provisioning.PilotReader
+	if origin, key := os.Getenv("LOVIT_PILOT_ORIGIN"), os.Getenv("LOVIT_PILOT_SERVICE_KEY"); origin != "" || key != "" {
+		pilot, err = provisioning.NewPilotReader(origin, key)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+	handler, err := provisioning.Handler(registrar{store.NewPlatform(db), role, pilot}, os.Getenv("OIDC_ISSUER"), os.Getenv("PROVISIONER_SHARED_SECRET"))
 	if err != nil {
 		log.Fatal(err)
 	}

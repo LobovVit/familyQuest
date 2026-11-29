@@ -25,5 +25,5 @@ export function AboutVersion() {
    <p>Сборка интерфейса: {date(info.web.builtAt)}.</p>
    {mismatch && <p role="status">Компоненты приложения разных сборок. Обновите страницу; если сообщение осталось, сообщите администратору.</p>}
   </> : <p>Проверяем версию…</p>}
- </details></footer>
+ </details><a href="https://lovit.tech/feedback?product=familyquest" target="_blank" rel="noopener noreferrer">Обратная связь ↗</a></footer>
 }
