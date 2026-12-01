@@ -1,18 +1,36 @@
 import type { FamilyQuestGateway } from '../application/ports'
-import { api, ApiError } from './apiClient'
+import { api, ApiError, API_URL } from './apiClient'
 
 const post = (body: unknown) => ({ method: 'POST', body: JSON.stringify(body) })
 let ssoCompletion: ReturnType<FamilyQuestGateway['ssoSession']> | undefined
 export const gateway: FamilyQuestGateway = {
+ helperAccess: () => api('/api/helper-access'),
+ createHelperAccess: input => api('/api/helper-access', post(input)),
+ revokeHelperAccess: id => api(`/api/helper-access/${id}`, {method: 'DELETE'}),
+ helperTasks: async (token, signal) => {
+  const response = await fetch(`${API_URL}/api/helper/tasks`, {
+   headers: {Authorization: `Bearer ${token}`},
+   credentials: 'omit',
+   cache: 'no-store',
+   signal,
+  })
+  if (!response.ok) throw new ApiError('Не удалось открыть дела помощника', response.status)
+  return response.json()
+ },
+ mcpGrants: () => api('/api/mcp-grants'),
+ createMCPGrant: (input, proof) => api('/api/mcp-grants', {...post(input), headers:{'X-FamilyQuest-Confirmation':proof}}),
+ revokeMCPGrant: id => api(`/api/mcp-grants/${encodeURIComponent(id)}`, {method:'DELETE'}),
  version: async () => {
   const { access, ...server } = await api<import('../domain/version').DeploymentInfo['server'] & { access?: import('../domain/version').DeploymentInfo['access'] }>('/api/version', { cache: 'no-store' })
   return { server, access, web: { version: import.meta.env.VITE_APP_VERSION || 'dev', commit: import.meta.env.VITE_APP_COMMIT || 'unknown', builtAt: import.meta.env.VITE_APP_BUILT_AT || 'unknown' } }
  },
  config: () => api('/api/config'),
  ssoSession: () => ssoCompletion ??= api('/api/account/exchange', post({})),
- restoreAccount: () => api<import('../domain/models').Participant[]>('/api/account/restore',post({})).catch(e=>{if(e instanceof ApiError && e.status===401)return null;throw e}),
+ restoreAccount: () => api<import('../domain/registration').AccountEntry>('/api/account/restore',post({})).catch(e=>{if(e instanceof ApiError && e.status===401)return null;throw e}),
+ registerFamily: input => api('/api/account/family', post(input)),
  selectAccountProfile: (participantId,pin) => api('/api/account/profile',post({participantId,pin})),
  accountLogin: (email, password) => api('/api/account/login', post({email, password})),
+ renameFamily: name => api('/api/family/name', {...post({name}), method: 'PUT'}),
  subscription: () => api('/api/subscription'),
  learningPolicy: () => api('/api/learning-policy'),
  learningProfile: id => api(`/api/participants/${id}/learning`),

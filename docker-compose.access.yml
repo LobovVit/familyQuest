@@ -27,6 +27,10 @@ services:
       CORE_ORIGIN: http://familyquest-core:8081
       SSO_SESSION_FILE: /app/sessions/registry.json
       LOGIN_PORTAL_URL: ${LOGIN_PORTAL_URL:-}
+      TELEGRAM_OUTBOX_ENABLED: ${TELEGRAM_OUTBOX_ENABLED:-false}
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
+      TELEGRAM_PORTAL_ORIGIN: ${TELEGRAM_PORTAL_ORIGIN:-}
+      TELEGRAM_SERVICE_KEY: ${TELEGRAM_SERVICE_KEY:-}
       LOVIT_READ_TOKEN: ${LOVIT_READ_TOKEN:-}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
@@ -39,9 +43,9 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/api/health"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/api/health >/dev/null && { [ \"$$TELEGRAM_OUTBOX_ENABLED\" != true ] || familyquest-telegram-status >/dev/null; }"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 10
       start_period: 10s
     restart: unless-stopped

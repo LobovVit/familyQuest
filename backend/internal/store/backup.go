@@ -74,8 +74,9 @@ func (s *Store) ImportBackup(ctx context.Context, backup BackupData) error {
 			return domain.ErrInvalidInput
 		}
 		var limit int
+		var unlimited bool
 		var owner *int64
-		if err = tx.QueryRow(ctx, `select child_limit,owner_participant_id from service_policy where id for update`).Scan(&limit, &owner); err != nil {
+		if err = tx.QueryRow(ctx, `select child_limit,owner_participant_id,children_unlimited from service_policy where id for update`).Scan(&limit, &owner, &unlimited); err != nil {
 			return err
 		}
 		children := 0
@@ -91,12 +92,12 @@ func (s *Store) ImportBackup(ctx context.Context, backup BackupData) error {
 				found = true
 			}
 		}
-		if children > limit || !found {
+		if (!unlimited && children > limit) || !found {
 			return domain.ErrConflict
 		}
 	}
 	// Lock before reading credentials so a concurrent PIN update cannot be lost.
-	if _, err := tx.Exec(ctx, `lock table participants, chores, assignments, tasks, confirmations, behavior_ratings, rewards, reward_participants, family_entries, math_sessions, activity_rewards, trusted_devices in access exclusive mode`); err != nil {
+	if _, err := tx.Exec(ctx, `lock table participants, chores, assignments, tasks, confirmations, behavior_ratings, rewards, reward_participants, family_entries, math_sessions, activity_rewards, trusted_devices, mcp_grants, notification_recipients, notification_outbox in access exclusive mode`); err != nil {
 		return err
 	}
 
@@ -128,7 +129,11 @@ func (s *Store) ImportBackup(ctx context.Context, backup BackupData) error {
 	}
 	rows.Close()
 
-	if _, err := tx.Exec(ctx, `truncate trusted_devices, math_sessions, activity_rewards, family_entries, reward_participants, rewards, behavior_ratings, confirmations, tasks, assignments, chores, participants cascade`); err != nil {
+	// Integration queue is not portable family content. Keep audit and revoke pending delivery.
+	if _, err := tx.Exec(ctx, `update notification_outbox set state='cancelled',error_code='backup_restore',lease_token=null,lease_until=null,settled_at=now() where state='pending'; delete from notification_recipients`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `truncate helper_access, trusted_devices, math_sessions, activity_rewards, family_entries, reward_participants, rewards, behavior_ratings, confirmations, tasks, assignments, chores, participants cascade`); err != nil {
 		return err
 	}
 	for _, item := range backup.Participants {
@@ -161,9 +166,9 @@ func (s *Store) ImportBackup(ctx context.Context, backup BackupData) error {
 	}
 	for _, item := range backup.Chores {
 		if _, err := tx.Exec(ctx, `
-			insert into chores (id, title, description, schedule, time_window, benefit_type, execution_mode, base_value, active, created_at)
-			overriding system value values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		`, item.ID, item.Title, item.Description, item.Schedule, item.TimeWindow, item.BenefitType, item.ExecutionMode, item.BaseValue, item.Active, item.CreatedAt); err != nil {
+			insert into chores (id, title, description, schedule, time_window, benefit_type, execution_mode, base_value, active, created_at, once_date)
+			overriding system value values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, nullif($11, '')::date)
+		`, item.ID, item.Title, item.Description, item.Schedule, item.TimeWindow, item.BenefitType, item.ExecutionMode, item.BaseValue, item.Active, item.CreatedAt, item.OnceDate); err != nil {
 			return err
 		}
 	}
@@ -330,9 +335,9 @@ func scanBackupRows(ctx context.Context, query func(context.Context, string, ...
 	}); err != nil {
 		return err
 	}
-	if err := scanRows(ctx, query, `select id, title, description, schedule, time_window, benefit_type, execution_mode, base_value, active, created_at from chores order by id`, func(rows pgx.Rows) error {
+	if err := scanRows(ctx, query, `select id, title, description, schedule, time_window, benefit_type, execution_mode, base_value, active, created_at, coalesce(once_date::text, '') from chores order by id`, func(rows pgx.Rows) error {
 		var item BackupChore
-		if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.Schedule, &item.TimeWindow, &item.BenefitType, &item.ExecutionMode, &item.BaseValue, &item.Active, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.Schedule, &item.TimeWindow, &item.BenefitType, &item.ExecutionMode, &item.BaseValue, &item.Active, &item.CreatedAt, &item.OnceDate); err != nil {
 			return err
 		}
 		backup.Chores = append(backup.Chores, item)

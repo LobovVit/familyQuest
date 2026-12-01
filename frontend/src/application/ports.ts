@@ -1,3 +1,5 @@
+import type { HelperAccess, HelperAccessDraft, HelperTask } from '../domain/helper'
+import type { AccountEntry, FamilyRegistration } from '../domain/registration'
 import type { LearningProfile, LearningPolicy, FamilySubscription } from '../domain/subscription'
 import type { ReadingMode } from '../domain/reading'
 import type { LoginOptions, TrustedDevice } from '../domain/devices'
@@ -8,12 +10,21 @@ import type { Assignment, BehaviorRating, Chore, ChoreDraft, LeaderboardEntry, L
 export type ParticipantDraft = { name: string; role: Participant['role']; pin: string }
 export type RewardDraft = { title: string; description: string; period: RewardPeriod; rewardType: RewardType; starCost: number; smileCost: number; participantIds: number[] }
 export interface FamilyQuestGateway {
+ helperAccess(): Promise<HelperAccess[]>
+ createHelperAccess(input: HelperAccessDraft): Promise<{access: HelperAccess; token: string}>
+ revokeHelperAccess(id: number): Promise<void>
+ helperTasks(token: string, signal: AbortSignal): Promise<HelperTask[]>
+ mcpGrants(): Promise<import('../domain/mcp').MCPGrant[]>
+ createMCPGrant(input: import('../domain/mcp').MCPGrantInput, proof: string): Promise<{grant: import('../domain/mcp').MCPGrant; token: string}>
+ revokeMCPGrant(id: string): Promise<unknown>
  version(): Promise<import('../domain/version').DeploymentInfo>
  config(): Promise<{saas: boolean; sso?: boolean; loginUrl?: string}>
- ssoSession(): Promise<Participant[]>
- restoreAccount(): Promise<Participant[] | null>
+ ssoSession(): Promise<AccountEntry>
+ restoreAccount(): Promise<AccountEntry | null>
+ registerFamily(input: FamilyRegistration): Promise<Participant[]>
  selectAccountProfile(participantId:number,pin:string): Promise<LoginResponse>
  accountLogin(email: string, password: string): Promise<LoginResponse>
+ renameFamily(name: string): Promise<{name: string}>
  subscription(): Promise<FamilySubscription>
  learningPolicy(): Promise<LearningPolicy>
  learningProfile(id: number): Promise<LearningProfile>
@@ -48,7 +59,7 @@ export interface FamilyQuestGateway {
  completeTask(id: number): Promise<unknown>
  confirmTask(id: number, rating: number): Promise<unknown>
  rateBehavior(date: string, target: number, rating: number): Promise<BehaviorRating>
- createParticipant(input: ParticipantDraft): Promise<unknown>
+ createParticipant(input: ParticipantDraft): Promise<Participant>
  deleteParticipant(id: number): Promise<unknown>
  changePin(id: number, pin: string, proof?: string): Promise<unknown>
  createReward(input: RewardDraft): Promise<unknown>

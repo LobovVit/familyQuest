@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/lobov/familyquest/backend/internal/buildinfo"
 	"github.com/lobov/familyquest/backend/internal/httpapi"
 	"github.com/lobov/familyquest/backend/internal/identity"
+	"github.com/lobov/familyquest/backend/internal/provisioning"
 	"github.com/lobov/familyquest/backend/internal/store"
 )
 
@@ -57,6 +59,25 @@ func main() {
 			gateway.SSO.Sessions = sessions
 		}
 	}
+	if os.Getenv("PROVISIONER_ORIGIN") != "" || os.Getenv("PROVISIONER_SHARED_SECRET") != "" {
+		if gateway.SSO == nil {
+			log.Fatal("self registration requires OIDC")
+		}
+		if os.Getenv("PROVISIONER_SHARED_SECRET") == os.Getenv("ACCESS_SHARED_SECRET") {
+			log.Fatal("provisioner requires a separate service secret")
+		}
+		client, e := provisioning.NewClient(os.Getenv("PROVISIONER_ORIGIN"), os.Getenv("PROVISIONER_SHARED_SECRET"))
+		if e != nil {
+			log.Fatal(e)
+		}
+		if origin, key := os.Getenv("LOVIT_PILOT_ORIGIN"), os.Getenv("LOVIT_PILOT_SERVICE_KEY"); origin != "" || key != "" {
+			client.Pilot, e = provisioning.NewPilotReader(origin, key)
+			if e != nil {
+				log.Fatal(e)
+			}
+		}
+		gateway.Registrar = client
+	}
 	if key := os.Getenv("LOVIT_READ_TOKEN"); key != "" {
 		if gateway.SSO == nil {
 			log.Fatal("LOVIT_READ_TOKEN requires OIDC")
@@ -65,6 +86,32 @@ func main() {
 		if e != nil {
 			log.Fatal(e)
 		}
+	}
+	if os.Getenv("TELEGRAM_ENABLED") == "true" {
+		if gateway.SSO == nil {
+			log.Fatal("Telegram Mini App requires OIDC Access mode")
+		}
+		portal, err := access.NewTelegramPortal(os.Getenv("TELEGRAM_PORTAL_ORIGIN"), os.Getenv("TELEGRAM_SERVICE_KEY"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		accountURL := strings.TrimRight(os.Getenv("TELEGRAM_PORTAL_ORIGIN"), "/") + "/telegram"
+		gateway.Telegram = access.NewTelegram(portal, catalog, os.Getenv("OIDC_ISSUER"), accountURL, gateway.SSO.Login.Secure())
+		gateway.Telegram.Notifications = access.NewTelegramNotifications()
+	}
+	var outboxDone chan struct{}
+	reportOutbox := func(value access.TelegramOutboxHeartbeat) {
+		if err := access.WriteTelegramOutboxHeartbeat(access.TelegramOutboxHeartbeatPath, value); err != nil {
+			log.Print("telegram outbox heartbeat unavailable")
+		}
+	}
+	reportOutbox(access.TelegramOutboxHeartbeat{CheckedAt: time.Now().UTC(), State: "disabled"})
+	if os.Getenv("TELEGRAM_OUTBOX_ENABLED") == "true" {
+		if gateway.Telegram == nil || gateway.Telegram.Notifications == nil {
+			log.Fatal("Telegram outbox requires Telegram Access mode")
+		}
+		outboxDone = make(chan struct{})
+		go func() { defer close(outboxDone); gateway.RunTelegramOutbox(ctx, catalog, reportOutbox) }()
 	}
 	info := httpapi.VersionInfo{Version: buildinfo.Version, Commit: buildinfo.Commit, BuiltAt: buildinfo.BuiltAt, StartedAt: time.Now().UTC().Format(time.RFC3339)}
 	gateway.Version = &info
@@ -100,4 +147,10 @@ func main() {
 	end, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = server.Shutdown(end)
+	if outboxDone != nil {
+		select {
+		case <-outboxDone:
+		case <-end.Done():
+		}
+	}
 }

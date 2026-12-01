@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/lobov/familyquest/backend/internal/application"
 	"github.com/lobov/familyquest/backend/internal/domain"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -59,6 +61,18 @@ func (s *SaaS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-FamilyQuest, X-FamilyQuest-Confirmation")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.WriteHeader(204)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == HelperTasksPath {
+		s.readHelperTasks(w, r)
+		return
+	}
+	if IsHelperRequest(r) {
+		respond(w, nil, domain.ErrForbidden)
+		return
+	}
+	if s.private && strings.HasPrefix(r.URL.Path, NotificationPath) {
+		s.notifications(w, r)
 		return
 	}
 	if s.private && r.URL.Path == AccountSessionPath {
@@ -159,6 +173,26 @@ func (s *SaaS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, AccessState{Principal: p, Subscription: subscription}, nil)
 		return
 	}
+	if r.URL.Path == "/api/family/name" && r.Method == http.MethodPut {
+		if !p.IsParent() || p.MCPGrantID != "" || !sameSiteRequest(r) {
+			respond(w, nil, domain.ErrForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		var input struct {
+			Name string `json:"name"`
+		}
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+			respond(w, nil, domain.ErrInvalidInput)
+			return
+		}
+		input.Name = strings.TrimSpace(input.Name)
+		err := s.platform.RenameFamily(r.Context(), family, input.Name)
+		respond(w, map[string]string{"name": input.Name}, err)
+		return
+	}
 	if r.URL.Path == "/api/subscription" && r.Method == "GET" {
 		if !p.IsParent() {
 			respond(w, nil, domain.ErrForbidden)
@@ -177,7 +211,8 @@ func (s *SaaS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	server.routes()
-	server.ServeHTTP(w, r)
+	server.helperRoutes()
+	server.ServeHTTP(w, withPrincipal(r, p))
 }
 func (s *SaaS) accountLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
