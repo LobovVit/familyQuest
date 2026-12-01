@@ -49,14 +49,20 @@ func SameSiteRequest(r *http.Request) bool { return sameSiteRequest(r) }
 // AllowsExpiredRequest is shared by the proxy and origin: history remains readable.
 // AllowsExpiredRequest общая для прокси и приложения: история остаётся доступной.
 func AllowsExpiredRequest(method, route string) bool {
+	if method == http.MethodPut && route == "/api/family/name" {
+		return true // Account metadata remains editable without a paid subscription.
+	}
 	if method == http.MethodGet || method == http.MethodHead {
+		return true
+	}
+	if method == http.MethodDelete && (strings.HasPrefix(route, "/api/mcp-grants/") || strings.HasPrefix(route, HelperAccessPath+"/")) && len(strings.Split(route, "/")) == 4 {
 		return true
 	}
 	if method != http.MethodPost {
 		return false
 	}
 	switch route {
-	case "/api/session", "/api/session/logout", "/api/session/confirm":
+	case "/api/mcp", "/api/session", "/api/session/logout", "/api/session/confirm":
 		return true
 	}
 	parts := strings.Split(route, "/")

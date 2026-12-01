@@ -9,6 +9,7 @@ backend/tmp/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+scripts/browser/node_modules/
 
 # Local env
 .env
@@ -21,3 +22,10 @@ docker-compose.override.yml
 
 # Server deployment mode (not credentials)
 .access-proxy-enabled
+
+.self-registration-enabled
+
+# Local coordination reports and protected production handoffs
+/artifacts/
+/private/
+__pycache__/

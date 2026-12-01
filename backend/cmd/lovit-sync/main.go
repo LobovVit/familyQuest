@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/lobov/familyquest/backend/internal/application"
 	"github.com/lobov/familyquest/backend/internal/lovit"
 	"github.com/lobov/familyquest/backend/internal/store"
 )
@@ -42,7 +43,7 @@ func main() {
 	// Migrations/bindings/grants are an explicit deployment operation, not startup work.
 	catalog := store.NewPlatform(db)
 	for {
-		count, err := lovit.SyncPass(ctx, catalog, client, operator)
+		count, err := application.SyncPass(ctx, catalog, client, operator)
 		if ctx.Err() != nil {
 			return
 		}

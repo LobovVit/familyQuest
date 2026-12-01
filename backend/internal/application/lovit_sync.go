@@ -1,4 +1,4 @@
-package lovit
+package application
 
 import (
 	"context"
@@ -14,7 +14,7 @@ type BindingStore interface {
 	ApplyLOVIT(context.Context, int64, domain.LOVITEntitlement, string) error
 }
 type Checker interface {
-	Check(context.Context, string, string) (Entitlement, error)
+	Check(context.Context, string, string) (domain.LOVITEntitlement, error)
 }
 
 // SyncPass reads only explicitly bound families, with four bounded readers.

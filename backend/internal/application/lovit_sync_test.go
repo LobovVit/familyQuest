@@ -1,4 +1,4 @@
-package lovit
+package application
 
 import (
 	"context"
@@ -29,11 +29,11 @@ func (f *fakeBindings) ApplyLOVIT(_ context.Context, id int64, _ domain.LOVITEnt
 
 type fakeChecks struct{}
 
-func (fakeChecks) Check(_ context.Context, subject, subscription string) (Entitlement, error) {
+func (fakeChecks) Check(_ context.Context, subject, subscription string) (domain.LOVITEntitlement, error) {
 	if subject == "familyquest:7" && subscription == "sub_a" {
-		return Entitlement{}, nil
+		return domain.LOVITEntitlement{}, nil
 	}
-	return Entitlement{}, errors.New("offline")
+	return domain.LOVITEntitlement{}, errors.New("offline")
 }
 func TestSyncPassNeverInventsRightsAfterFailure(t *testing.T) {
 	store := &fakeBindings{}

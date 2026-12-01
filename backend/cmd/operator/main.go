@@ -1,4 +1,4 @@
-// Operator manages the pilot registry through stdin, never command-line secrets.
+// Operator manages the product registry through stdin, never command-line secrets.
 // Оператор управляет реестром пилота через stdin, без секретов в аргументах.
 package main
 
@@ -21,7 +21,7 @@ func main() {
 }
 func run() error {
 	if len(os.Args) != 2 {
-		return fmt.Errorf("usage: operator bind-lovit|sync-lovit|migrate|provision|claim-legacy|registry|payment|refund|suspend|resume|reset-account|bind-identity|grant-runtime|grant-core|grant-access < input.json")
+		return fmt.Errorf("usage: operator bind-lovit|sync-lovit|migrate|notification-status|provision|claim-legacy|registry|payment|refund|suspend|resume|reset-account|bind-identity|grant-runtime|grant-core|grant-access < input.json")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -75,6 +75,23 @@ func run() error {
 		}
 		return p.ApplyLOVIT(ctx, in.FamilyID, rights, in.Operator)
 
+	case "notification-status":
+		var in struct{ FamilyID int64 }
+		if e = decode(&in); e != nil {
+			return e
+		}
+		if in.FamilyID <= 0 {
+			return fmt.Errorf("positive familyId required")
+		}
+		repo, e := p.Family(ctx, in.FamilyID)
+		if e != nil {
+			return e
+		}
+		v, e := repo.NotificationStatus(ctx)
+		if e != nil {
+			return e
+		}
+		return json.NewEncoder(os.Stdout).Encode(v)
 	case "bind-identity":
 		var in struct {
 			Issuer, Subject, Operator string

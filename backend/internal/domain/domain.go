@@ -12,6 +12,8 @@ const (
 )
 
 type Principal struct {
+	MCPGrantID     string
+	MCPReadOnly    bool
 	FamilyID       int64
 	DeviceID       string
 	ConfirmedUntil int64
@@ -68,6 +70,7 @@ type Chore struct {
 	Title            string    `json:"title"`
 	Description      string    `json:"description"`
 	Schedule         string    `json:"schedule"`
+	OnceDate         string    `json:"onceDate,omitempty"`
 	TimeWindow       string    `json:"timeWindow"`
 	BenefitType      string    `json:"benefitType"`
 	ExecutionMode    string    `json:"executionMode"`
