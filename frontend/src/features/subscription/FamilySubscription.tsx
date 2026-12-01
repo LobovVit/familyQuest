@@ -31,10 +31,11 @@ export function FamilySubscription() {
     <button type="submit" disabled={busy || !name.trim() || name.trim() === value.name}>{busy ? 'Сохраняем…' : 'Сохранить название'}</button>
     {saved && <p role="status">Название семьи сохранено.</p>}
    </form>
-   <p>Детские профили: {value.activeChildren} из {value.childLimit}</p>
+   <p>Детские профили: {value.childrenUnlimited ? `${value.activeChildren} · без ограничения количества` : `${value.activeChildren} из ${value.childLimit}`}</p>
    <p>{value.paid ? 'Оплачено' : value.access ? 'Предоставлен доступ' : 'Ожидает оплаты'}</p>
    <p>{value.accessUntil ? `Доступ до ${new Date(value.accessUntil).toLocaleString('ru-RU')}` : 'Срок доступа не ограничен'}</p>
-   {!value.access && <p>История сохранена. Для продления обратитесь к оператору сервиса.</p>}
+   {!value.access && <p>История сохранена. Условия продления доступны в Делодень.</p>}
+   {value.billingManaged ? <><p>Подписка оплачивается через Делодень. Отключение автопродления сохраняет уже оплаченный доступ.</p><a href="https://lovit.tech/billing">Управлять подпиской в Делодень ↗</a></> : value.access && value.accessUntil === null ? <p>Ранее предоставленный бессрочный доступ сохраняется. Оформлять новую платную подписку не нужно.</p> : <a href="https://lovit.tech/checkout/familyquest">Посмотреть условия подключения в Делодень ↗</a>}
   </>}
  </section>
 }

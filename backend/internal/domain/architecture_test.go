@@ -18,6 +18,7 @@ func allowedDependency(layer, path string) bool {
 		"httpapi": {"httpapi", "application", "domain"}, "store": {"store", "application", "domain"},
 		"auth": {"auth", "domain"}, "config": {"config"}, "buildinfo": {"buildinfo"},
 		"provisioning": {"provisioning", "domain"},
+		"lovit":        {"lovit", "domain"},
 		"identity":     {"identity"}, "testoidc": {"testoidc"},
 		// Access shares HTTP wire types and CSRF policy with httpapi. This is an
 		// explicit adapter exception, not permission to import persistence/auth.
