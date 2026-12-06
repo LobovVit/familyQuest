@@ -6,19 +6,6 @@
 
 Семейный планер, рейтинги, награды и совместные занятия. Go, PostgreSQL, React и TypeScript. По умолчанию работает домашний режим одной семьи. Опциональный SaaS-режим поддерживает закрытый пилот: изоляцию семей, взрослые аккаунты, возрастные настройки и подписку на семью с лимитом детей. Новые клиенты могут [самостоятельно создать семью после общего входа](docs/self-registration.md) и менять её название в настройках. Функция включается отдельным deployment overlay; операторский способ и учёт платежей сохраняются.
 
-- [Архитектура и Clean Architecture](docs/architecture.md)
-- [Аудит кода и документации 28.10.2026](docs/review-2026-10-28.md)
-- [SaaS: семьи, возраст и подписки](docs/saas-architecture.md)
-- [Запуск и управление SaaS-пилотом](docs/saas-operations.md)
-- [Yandex Cloud и оценка YDB Serverless](docs/yandex-cloud.md)
-- [Архитектурная проверка 26.09.2026](docs/review-2026-09-26.md)
-- [API и права](docs/api.md)
-- [Telegram Mini App](docs/telegram-mini-app.md)
-- [Семейная жизнь: функции и ограничения](docs/family-life.md)
-- [Эксплуатация, первый запуск и восстановление](docs/operations.md)
-- [Отчёт проверки 19.09.2026](docs/review-2026-09-19.md)
-- [Frontend](frontend/README.md)
-
 ## Локальный запуск
 
 Требуются Docker и Docker Compose.
@@ -36,20 +23,7 @@ docker compose up --build -d
 
 Остановка с сохранением данных: `docker compose down`. Команда `down -v` удаляет базу — не используйте её для обновления или исправления пароля.
 
-## Настройки
-
-`.env` игнорируется Git. `POSTGRES_PASSWORD` — пароль PostgreSQL; тот же пароль в `DATABASE_URL` должен быть URL-encoded при наличии специальных символов. В Compose hostname БД — `postgres`, при запуске Go на хосте — `localhost:5433`.
-
-`SESSION_SECRET` должен быть случайным секретом не менее 32 байт; `SESSION_TTL` по умолчанию `12h`. `CORS_ORIGIN` — разрешённый origin браузера. Для production задайте `PUBLIC_HOST` и существующую сеть `TRAEFIK_NETWORK`.
-
-```bash
-docker compose -f docker-compose.prod.yml config --quiet
-docker compose -f docker-compose.prod.yml up --build -d
-```
-
-Production не публикует API и БД. Внешний reverse proxy завершает TLS, Traefik направляет запросы в web. API и web работают не от root, с read-only filesystem и сброшенными capabilities; PostgreSQL использует постоянный volume.
-
-## Разработка и проверки
+## Проверки
 
 Go-версия указана в `backend/go.mod` и согласована с Dockerfile: минимум 1.27.3, включая исправления стандартной библиотеки. Frontend использует Node 24. Go с `GOTOOLCHAIN=auto` загрузит требуемую версию; при отключённом автоподборе установите её самостоятельно.
 
@@ -208,3 +182,7 @@ Touch ID пока не подключены.
 ### ИИ-агенты через MCP
 
 В **Настройки → ИИ-подключения · MCP** родитель может создать отдельный ключ для выбранного профиля. Агент читает результаты и выполняет разрешённые роли отметки. По умолчанию ключ даёт только чтение. [Подключение, роли и эксплуатация](docs/mcp.md).
+
+## Документация
+
+[Оглавление документации](docs/README.md).
