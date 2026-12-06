@@ -1,5 +1,10 @@
 # Общий сервер идентификации LOVIT
 
+Этот runbook описывает развёртывание и восстановление общего Identity.
+Сборка login UI и применяемые патчи описаны в
+[инструкции Portal](https://github.com/LobovVit/lovitPortal/tree/main/deploy/identity-login).
+Регистрация клиентов и правила интеграции FamilyQuest собраны в [SSO](../../docs/sso.md).
+
 ZITADEL 4.16.0 и login UI работают на `10.66.66.6` в
 `/home/lobov/lovit-identity`. Внешний Nginx `193.124.112.191` завершает TLS
 для `auth.lovit.tech`, проксирует через VPN к Traefik на порту 80.
