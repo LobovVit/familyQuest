@@ -1,0 +1,20 @@
+# Explicit rollout overlay; omit it for existing deployments until acceptance passes.
+services:
+  lovit-sync:
+    build:
+      context: ./backend
+    command: ["familyquest-lovit-sync"]
+    environment:
+      DATABASE_URL: ${LOVIT_SYNC_DATABASE_URL:?Set the database URL of the billing sync operator}
+      LOVIT_ORIGIN: ${LOVIT_ORIGIN:-https://lovit.tech}
+      LOVIT_ENTITLEMENT_TOKEN: ${LOVIT_ENTITLEMENT_TOKEN:?Set the product-scoped entitlement token}
+      OPERATOR_ID: familyquest-lovit-sync
+      LOVIT_SYNC_SECONDS: "60"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]

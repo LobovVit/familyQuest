@@ -40,7 +40,7 @@ func TestLOVITProjectionPreservesLegacyAndSeparatesPayments(t *testing.T) {
 			_, _ = root.pool.Exec(ctx, "drop role "+roleFor(id))
 		}
 	}()
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 4; i++ {
 		id, e := p.Provision(ctx, fmt.Sprint("Family", i), fmt.Sprint(i, suffix, "@example.test"), "long-password-test", "Parent", "739281", "test", false)
 		if e != nil {
 			t.Fatal(e)
@@ -135,6 +135,53 @@ func TestLOVITProjectionPreservesLegacyAndSeparatesPayments(t *testing.T) {
 	}
 	if _, err = f.CreateParticipant(ctx, Participant{Name: "No access", Role: domain.RoleChild}, "739281"); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatal("expired writes allowed", err)
+	}
+	// A current trial may be cut over only after verified complimentary rights.
+	grantFamily := ids[3]
+	pilot := time.Now().Add(time.Hour)
+	if _, err = root.pool.Exec(ctx, "update "+schemaFor(grantFamily)+".service_policy set access_until=$1", pilot); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.BindLOVIT(ctx, grantFamily, "sub_grant", "test"); !errors.Is(err, domain.ErrConflict) {
+		t.Fatal("ordinary binding replaced trial", err)
+	}
+	grant := lovit.Entitlement{ProductID: "familyquest", SubjectRef: LOVITSubject(grantFamily), SubscriptionID: "sub_grant", Access: "active", Reason: "complimentary_lifetime", Lifetime: true, Revision: 2, Features: map[string]bool{"children_unlimited": true}, EvaluatedAt: time.Now().Add(-time.Minute).Truncate(time.Microsecond)}
+	offFamily := grant
+	offFamily.SubjectRef = LOVITSubject(ids[1])
+	if err = p.BindLOVITComplimentary(ctx, grantFamily, offFamily, "test"); err == nil {
+		t.Fatal("foreign grant accepted")
+	}
+	if err = p.BindLOVITComplimentary(ctx, grantFamily, grant, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.ApplyLOVIT(ctx, grantFamily, grant, "test"); err != nil {
+		t.Fatal(err)
+	}
+	first, err := p.Subscription(ctx, grantFamily)
+	paid, paidErr := p.Paid(ctx, grantFamily)
+	if err != nil || paidErr != nil || paid || first.Paid || !first.ComplimentaryLifetime || !first.Access || !first.ChildrenUnlimited || first.AccessUntil == nil || !first.AccessUntil.Equal(grant.EvaluatedAt.Add(10*time.Minute)) {
+		t.Fatal("complimentary grant became a payment or did not project", first, paid, err, paidErr)
+	}
+	grant.EvaluatedAt = grant.EvaluatedAt.Add(30 * time.Second)
+	if err = p.ApplyLOVIT(ctx, grantFamily, grant, "test"); err != nil {
+		t.Fatal(err)
+	}
+	refreshed, err := p.Subscription(ctx, grantFamily)
+	if err != nil || refreshed.AccessUntil == nil || !refreshed.AccessUntil.After(*first.AccessUntil) {
+		t.Fatal("fresh same-revision lease not renewed", err)
+	}
+	revoked := grant
+	revoked.Access = "suspended"
+	revoked.Revision++
+	if err = p.ApplyLOVIT(ctx, grantFamily, revoked, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.ApplyLOVIT(ctx, grantFamily, grant, "test"); !errors.Is(err, domain.ErrConflict) {
+		t.Fatal("stale grant restored on revoke", err)
+	}
+	revokedState, err := p.Subscription(ctx, grantFamily)
+	if err != nil || revokedState.Access || revokedState.Paid || revokedState.ChildrenUnlimited || revokedState.ComplimentaryLifetime {
+		t.Fatal("revocation not projected", revokedState, err)
 	}
 	legacy, err = p.Subscription(ctx, ids[1])
 	if err != nil || legacy.AccessUntil != nil || !legacy.Access {

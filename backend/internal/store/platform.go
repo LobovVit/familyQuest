@@ -38,6 +38,7 @@ func (p *Platform) Migrate(ctx context.Context) error {
  active boolean not null default false,
  access_until timestamptz,
  updated_at timestamptz not null default now());
+ alter table fq_platform.lovit_bindings add column if not exists complimentary boolean not null default false;
  -- Preserve existing password accounts while allowing OIDC-only family owners.
  do $$ begin
  if exists(select 1 from pg_constraint where conrelid='fq_platform.accounts'::regclass and conname='accounts_pkey' and pg_get_constraintdef(oid)='PRIMARY KEY (email)') then
@@ -350,7 +351,7 @@ func (p *Platform) Account(ctx context.Context, email, password string) (int64, 
 }
 func (p *Platform) Subscription(ctx context.Context, id int64) (domain.FamilySubscription, error) {
 	v := domain.FamilySubscription{FamilyID: id}
-	e := p.root.pool.QueryRow(ctx, `select f.name,f.status,f.created_at,f.plan,coalesce(a.email,''),exists(select 1 from fq_platform.payments x where x.family_id=f.id and x.starts_at<=now() and x.ends_at>now() and x.refunded_at is null) OR exists(select 1 from fq_platform.lovit_bindings b where b.family_id=f.id and b.active and b.access_until>now()) from fq_platform.families f join fq_platform.accounts a on a.family_id=f.id where f.id=$1`, id).Scan(&v.Name, &v.Status, &v.RegisteredAt, &v.Plan, &v.OwnerEmail, &v.Paid)
+	e := p.root.pool.QueryRow(ctx, `select f.name,f.status,f.created_at,f.plan,coalesce(a.email,''),exists(select 1 from fq_platform.payments x where x.family_id=f.id and x.starts_at<=now() and x.ends_at>now() and x.refunded_at is null) OR exists(select 1 from fq_platform.lovit_bindings b where b.family_id=f.id and b.active and not b.complimentary and b.access_until>now()) from fq_platform.families f join fq_platform.accounts a on a.family_id=f.id where f.id=$1`, id).Scan(&v.Name, &v.Status, &v.RegisteredAt, &v.Plan, &v.OwnerEmail, &v.Paid)
 	if e != nil {
 		return v, e
 	}
@@ -361,7 +362,7 @@ func (p *Platform) Subscription(ctx context.Context, id int64) (domain.FamilySub
 		return v, e
 	}
 	db := &familyDB{pool: p.root.pool, schema: schema, role: roleFor(id)}
-	e = db.QueryRow(ctx, `select child_limit,access_until,(select count(*)::int from participants where active and role='child'),children_unlimited,billing_managed from service_policy where id`).Scan(&v.ChildLimit, &v.AccessUntil, &v.ActiveChildren, &v.ChildrenUnlimited, &v.BillingManaged)
+	e = db.QueryRow(ctx, `select child_limit,access_until,(select count(*)::int from participants where active and role='child'),children_unlimited,billing_managed,lovit_complimentary from service_policy where id`).Scan(&v.ChildLimit, &v.AccessUntil, &v.ActiveChildren, &v.ChildrenUnlimited, &v.BillingManaged, &v.ComplimentaryLifetime)
 	v.Access = v.Status == "active" && (v.AccessUntil == nil || time.Now().Before(*v.AccessUntil))
 	return v, e
 }
