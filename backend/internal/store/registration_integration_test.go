@@ -96,6 +96,47 @@ func TestSelfRegistrationEndToEnd(t *testing.T) {
 	if err != nil || len(initial) != 2 || initial[1].Name != "Ребёнок" || !initial[1].NeedsPIN {
 		t.Fatal("initial pilot profiles", initial, err)
 	}
+	// The first export can be restored before the adult sets the child's PIN.
+	backup, err := pilotRepo.ExportBackup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(backup)
+	if err != nil || strings.Contains(string(encoded), "pinCode") || strings.Contains(string(encoded), "pinHash") {
+		t.Fatal("backup contained credentials", err)
+	}
+	var restored BackupData
+	if err = json.Unmarshal(encoded, &restored); err != nil {
+		t.Fatal(err)
+	}
+	if err = pilotRepo.ImportBackup(ctx, restored); err != nil {
+		t.Fatal("starter backup round trip", err)
+	}
+	current, err := pilotRepo.ListParticipants(ctx)
+	if err != nil || len(current) != 2 || current[0].ID != initial[0].ID || current[1].ID != initial[1].ID || !current[1].NeedsPIN {
+		t.Fatal("round trip changed starter profiles", current, err)
+	}
+	if _, err = pilotRepo.VerifyParticipantPIN(ctx, current[0].ID, "739281"); err != nil {
+		t.Fatal("parent lost PIN", err)
+	}
+	if _, err = pilotRepo.VerifyParticipantPIN(ctx, current[1].ID, "739281"); !errors.Is(err, domain.ErrInvalidPIN) {
+		t.Fatal("restore added a child PIN", err)
+	}
+	wrong := restored
+	wrong.Participants = append([]BackupParticipant(nil), restored.Participants...)
+	wrong.Participants[1].Name = "Другое имя"
+	if err = pilotRepo.ImportBackup(ctx, wrong); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatal("mismatched child bypassed credential guard", err)
+	}
+	if _, err = pilotRepo.UpdateParticipantPIN(ctx, current[1].ID, "831567"); err != nil {
+		t.Fatal(err)
+	}
+	if err = pilotRepo.ImportBackup(ctx, restored); err != nil {
+		t.Fatal("restore after child PIN", err)
+	}
+	if _, err = pilotRepo.VerifyParticipantPIN(ctx, current[1].ID, "831567"); err != nil {
+		t.Fatal("older export erased child PIN", err)
+	}
 	if _, err = pilotRepo.CreateParticipant(ctx, Participant{Name: "Папа", Role: domain.RoleParent}, "831567"); err != nil {
 		t.Fatal("add father", err)
 	}
