@@ -17,7 +17,12 @@ func TestClientScopeFreshnessAndNoRedirect(t *testing.T) {
 		name   string
 		modify func(*Entitlement)
 		bad    bool
-	}{{"valid", func(*Entitlement) {}, false}, {"other product", func(e *Entitlement) { e.ProductID = "other" }, true}, {"other family", func(e *Entitlement) { e.SubjectRef = "familyquest:8" }, true}, {"other subscription", func(e *Entitlement) { e.SubscriptionID = "sub_other" }, true}, {"stale", func(e *Entitlement) { e.EvaluatedAt = time.Now().Add(-time.Hour) }, true}, {"unpaid", func(e *Entitlement) { e.Paid = false }, true}, {"no unlimited right", func(e *Entitlement) { e.Features = map[string]bool{} }, true}, {"permanent", func(e *Entitlement) { e.ValidUntil = nil }, true}} {
+	}{{"valid", func(*Entitlement) {}, false}, {"other product", func(e *Entitlement) { e.ProductID = "other" }, true}, {"other family", func(e *Entitlement) { e.SubjectRef = "familyquest:8" }, true}, {"other subscription", func(e *Entitlement) { e.SubscriptionID = "sub_other" }, true}, {"stale", func(e *Entitlement) { e.EvaluatedAt = time.Now().Add(-time.Hour) }, true}, {"unpaid", func(e *Entitlement) { e.Paid = false }, true}, {"no unlimited right", func(e *Entitlement) { e.Features = map[string]bool{} }, true}, {"permanent without grant", func(e *Entitlement) { e.ValidUntil = nil }, true}, {"complimentary", func(e *Entitlement) {
+		e.Paid = false
+		e.ValidUntil = nil
+		e.Lifetime = true
+		e.Reason = "complimentary_lifetime"
+	}, false}, {"conflicting grant", func(e *Entitlement) { e.Lifetime = true; e.Reason = "complimentary_lifetime" }, true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := base
 			tc.modify(&e)

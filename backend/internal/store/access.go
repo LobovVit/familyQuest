@@ -24,13 +24,13 @@ func (p CorePlatform) Subscription(ctx context.Context, id int64) (domain.Family
 		return v, e
 	}
 	db := &familyDB{pool: p.root.pool, schema: schema, role: roleFor(id)}
-	e = db.QueryRow(ctx, `select child_limit,access_until,(select count(*)::int from participants where active and role='child'),children_unlimited,billing_managed from service_policy where id`).Scan(&v.ChildLimit, &v.AccessUntil, &v.ActiveChildren, &v.ChildrenUnlimited, &v.BillingManaged)
+	e = db.QueryRow(ctx, `select child_limit,access_until,(select count(*)::int from participants where active and role='child'),children_unlimited,billing_managed,lovit_complimentary from service_policy where id`).Scan(&v.ChildLimit, &v.AccessUntil, &v.ActiveChildren, &v.ChildrenUnlimited, &v.BillingManaged, &v.ComplimentaryLifetime)
 	v.Access = v.Status == "active" && (v.AccessUntil == nil || time.Now().Before(*v.AccessUntil))
 	return v, e
 }
 func (p *Platform) Paid(ctx context.Context, id int64) (bool, error) {
 	var paid bool
-	e := p.root.pool.QueryRow(ctx, `select exists(select 1 from fq_platform.payments where family_id=$1 and starts_at<=now() and ends_at>now() and refunded_at is null) OR exists(select 1 from fq_platform.lovit_bindings where family_id=$1 and active and access_until>now())`, id).Scan(&paid)
+	e := p.root.pool.QueryRow(ctx, `select exists(select 1 from fq_platform.payments where family_id=$1 and starts_at<=now() and ends_at>now() and refunded_at is null) OR exists(select 1 from fq_platform.lovit_bindings where family_id=$1 and active and paid and access_until>now())`, id).Scan(&paid)
 	return paid, e
 }
 

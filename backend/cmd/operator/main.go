@@ -21,7 +21,7 @@ func main() {
 }
 func run() error {
 	if len(os.Args) != 2 {
-		return fmt.Errorf("usage: operator bind-lovit|sync-lovit|migrate|notification-status|provision|claim-legacy|registry|payment|refund|suspend|resume|reset-account|bind-identity|grant-runtime|grant-core|grant-access < input.json")
+		return fmt.Errorf("usage: operator bind-lovit|bind-lovit-complimentary|sync-lovit|migrate|notification-status|provision|claim-legacy|registry|payment|refund|suspend|resume|reset-account|bind-identity|grant-runtime|grant-core|grant-access < input.json")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -50,7 +50,7 @@ func run() error {
 		return nil
 	}
 	switch cmd {
-	case "bind-lovit", "sync-lovit":
+	case "bind-lovit", "bind-lovit-complimentary", "sync-lovit":
 		var in struct {
 			FamilyID                 int64
 			SubscriptionID, Operator string
@@ -61,9 +61,13 @@ func run() error {
 		if cmd == "bind-lovit" {
 			return p.BindLOVIT(ctx, in.FamilyID, in.SubscriptionID, in.Operator)
 		}
-		subscription, err := p.LOVITBinding(ctx, in.FamilyID)
-		if err != nil {
-			return err
+		subscription := in.SubscriptionID
+		if cmd == "sync-lovit" {
+			var err error
+			subscription, err = p.LOVITBinding(ctx, in.FamilyID)
+			if err != nil {
+				return err
+			}
 		}
 		client, err := lovit.New(os.Getenv("LOVIT_ORIGIN"), os.Getenv("LOVIT_ENTITLEMENT_TOKEN"))
 		if err != nil {
@@ -72,6 +76,11 @@ func run() error {
 		rights, err := client.Check(ctx, store.LOVITSubject(in.FamilyID), subscription)
 		if err != nil {
 			return err
+		}
+		if cmd == "bind-lovit-complimentary" {
+			if err := p.BindLOVITComplimentary(ctx, in.FamilyID, rights, in.Operator); err != nil {
+				return err
+			}
 		}
 		return p.ApplyLOVIT(ctx, in.FamilyID, rights, in.Operator)
 
