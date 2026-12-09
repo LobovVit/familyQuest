@@ -59,6 +59,7 @@ var (
 type Participant struct {
 	FamilyID       int64     `json:"familyId,omitempty"`
 	SessionVersion int64     `json:"-"`
+	NeedsPIN       bool      `json:"needsPin,omitempty"`
 	ID             int64     `json:"id"`
 	Name           string    `json:"name"`
 	Role           string    `json:"role"`

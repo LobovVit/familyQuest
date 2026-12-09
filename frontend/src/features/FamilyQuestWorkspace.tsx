@@ -359,6 +359,7 @@ export function FamilyQuestWorkspace({sso=false, miniApp=false, saas=false, navi
       if (!proof) return
       await actions.changePin(participant.id, pinEdit.pin, proof)
       if (participant.id === currentParticipant?.id) await enterViewMode()
+      else await data.refresh()
       setPinEdit(null)
     } catch (pinError) {
       setError(pinError instanceof Error ? pinError.message : 'Не удалось изменить PIN')
@@ -533,7 +534,7 @@ export function FamilyQuestWorkspace({sso=false, miniApp=false, saas=false, navi
       {currentParticipant?.role === 'parent' && activeTab === 'users' && <MCPConnections key={currentParticipant.id} participants={participants} confirm={confirmation.ask} />}
       {currentParticipant?.role === 'parent' && activeTab === 'users' && <Devices confirm={confirmation.ask} onCurrentRevoked={() => { void enterViewMode() }} />}
       {saas && currentParticipant?.role === 'parent' && activeTab === 'users' && <HelperAccessPanel date={selectedDate} tasks={tasks} loading={isLoading} />}
-      {currentParticipant?.role === 'parent' && activeTab === 'users' && <Settings participants={participants} tasks={tasks} rewards={rewards} pinEdit={pinEdit} setPinEdit={setPinEdit} newParticipant={newParticipant} setNewParticipant={setNewParticipant} newReward={newReward} setNewReward={setNewReward} backupBusy={isBackupBusy} onSavePin={saveParticipantPIN} onDeleteParticipant={deleteParticipant} onCreateParticipant={createParticipant} onExport={exportBackup} onImport={importBackup} onDeleteReward={deleteReward} onCreateReward={createReward} onToggleRewardParticipant={toggleRewardParticipant} />}
+      {currentParticipant?.role === 'parent' && activeTab === 'users' && <Settings participants={participants} tasks={tasks} rewards={rewards} pinEdit={pinEdit} setPinEdit={setPinEdit} newParticipant={newParticipant} setNewParticipant={setNewParticipant} newReward={newReward} setNewReward={setNewReward} backupBusy={isBackupBusy} onSavePin={saveParticipantPIN} onRename={actions.renameParticipant} onDeleteParticipant={deleteParticipant} onCreateParticipant={createParticipant} onExport={exportBackup} onImport={importBackup} onDeleteReward={deleteReward} onCreateReward={createReward} onToggleRewardParticipant={toggleRewardParticipant} />}
       </div>
     </main>
   )

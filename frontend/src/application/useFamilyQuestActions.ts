@@ -19,6 +19,7 @@ export function useFamilyQuestActions(refresh: () => Promise<void>) {
    rateBehavior: gateway.rateBehavior,
    createParticipant: (input: ParticipantDraft) => reload(gateway.createParticipant(input)),
    deleteParticipant: (id: number) => reload(gateway.deleteParticipant(id)),
+   renameParticipant: (id: number, name: string) => reload(gateway.renameParticipant(id, name)),
    changePin: gateway.changePin,
    createReward: (input: RewardDraft) => reload(gateway.createReward(input)),
    deleteReward: (id: number) => reload(gateway.deleteReward(id)),

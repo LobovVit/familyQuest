@@ -108,16 +108,17 @@ func (s *Store) ImportBackup(ctx context.Context, backup BackupData) error {
 	type credential struct {
 		name, role, hash string
 		version          int64
+		pinUnset         bool
 	}
 	existingHashes := make(map[int64]credential)
-	rows, err := tx.Query(ctx, `select id, name, role, coalesce(pin_hash, ''), session_version from participants`)
+	rows, err := tx.Query(ctx, `select id, name, role, coalesce(pin_hash, ''), session_version, pin_hash is null and pin_code is null from participants`)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var id int64
 		var current credential
-		if err := rows.Scan(&id, &current.name, &current.role, &current.hash, &current.version); err != nil {
+		if err := rows.Scan(&id, &current.name, &current.role, &current.hash, &current.version, &current.pinUnset); err != nil {
 			rows.Close()
 			return err
 		}
@@ -137,9 +138,10 @@ func (s *Store) ImportBackup(ctx context.Context, backup BackupData) error {
 		return err
 	}
 	for _, item := range backup.Participants {
-		current := existingHashes[item.ID]
+		current, exists := existingHashes[item.ID]
+		matches := exists && current.name == item.Name && current.role == item.Role
 		hash := ""
-		if current.name == item.Name && current.role == item.Role {
+		if matches {
 			hash = current.hash
 		}
 		if item.PINCode != "" {
@@ -149,13 +151,18 @@ func (s *Store) ImportBackup(ctx context.Context, backup BackupData) error {
 			}
 			hash = string(generated)
 		}
-		if hash == "" {
+		// A starter child's credentials are intentionally unset. Accept that
+		// state only from the matching current profile, never from JSON input.
+		var pinHash any = hash
+		if hash == "" && s.familyID > 0 && matches && item.Role == domain.RoleChild && current.pinUnset {
+			pinHash = nil
+		} else if hash == "" {
 			return fmt.Errorf("%w: participant %d has no matching credential; restore over an initialized database or provide a legacy pinCode", domain.ErrInvalidInput, item.ID)
 		}
 		if _, err := tx.Exec(ctx, `
 			insert into participants (id, name, role, pin_code, pin_hash, active, created_at, session_version)
 			overriding system value values ($1, $2, $3, null, $4, $5, $6, $7)
-			`, item.ID, item.Name, item.Role, hash, item.Active, item.CreatedAt, current.version+1); err != nil {
+			`, item.ID, item.Name, item.Role, pinHash, item.Active, item.CreatedAt, current.version+1); err != nil {
 			return err
 		}
 	}

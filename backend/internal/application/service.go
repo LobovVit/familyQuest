@@ -24,6 +24,7 @@ type Repository interface {
 	ListParticipants(context.Context) ([]domain.Participant, error)
 	CreateParticipant(context.Context, domain.Participant, string) (domain.Participant, error)
 	DeleteParticipant(context.Context, int64) error
+	RenameParticipant(context.Context, int64, string) (domain.Participant, error)
 	UpdateParticipantPIN(context.Context, int64, string) (domain.Participant, error)
 	VerifyParticipantPIN(context.Context, int64, string) (domain.Participant, error)
 	ListChores(context.Context) ([]domain.Chore, error)
@@ -144,6 +145,18 @@ func (s *Service) DeleteParticipant(c context.Context, actor domain.Principal, i
 	}
 
 	return s.repo.DeleteParticipant(c, id)
+}
+
+// Names are local profile settings, not paid features. Scope and role still apply.
+func (s *Service) RenameParticipant(c context.Context, actor domain.Principal, id int64, name string) (domain.Participant, error) {
+	if (s.familyID > 0 && actor.FamilyID != s.familyID) || !actor.IsParent() || actor.MCPGrantID != "" {
+		return domain.Participant{}, domain.ErrForbidden
+	}
+	name = strings.TrimSpace(name)
+	if id <= 0 || domain.ValidateFamilyName(name) != nil {
+		return domain.Participant{}, domain.ErrInvalidInput
+	}
+	return s.repo.RenameParticipant(c, id, name)
 }
 func (s *Service) UpdateParticipantPIN(c context.Context, actor domain.Principal, id int64, pin, proof string) (domain.Participant, error) {
 	if s.familyID > 0 && actor.FamilyID != s.familyID {

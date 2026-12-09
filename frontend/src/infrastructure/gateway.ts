@@ -67,6 +67,7 @@ export const gateway: FamilyQuestGateway = {
  rateBehavior: (date, targetParticipantId, rating) => api('/api/behavior-ratings', post({ date, targetParticipantId, rating })),
  createParticipant: input => api('/api/participants', post(input)),
  deleteParticipant: id => api(`/api/participants/${id}`, { method: 'DELETE' }),
+ renameParticipant: (id, name) => api(`/api/participants/${id}/name`, { ...post({ name }), method: 'PUT' }),
  changePin: (id, pin, proof) => api(`/api/participants/${id}/pin`, { ...post({ pin }), method: 'PUT',headers:{'X-FamilyQuest-Confirmation':proof ?? ''} }),
  createReward: input => api('/api/rewards', post(input)),
  deleteReward: id => api(`/api/rewards/${id}`, { method: 'DELETE' }),

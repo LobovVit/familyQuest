@@ -75,7 +75,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/session", s.verifySession)
 	s.mux.HandleFunc("GET /api/participants", s.listParticipants)
 	s.mux.Handle("POST /api/participants", s.authorize(true, s.createParticipant))
-	s.mux.Handle("PUT /api/participants/", s.authorize(true, s.updateParticipantPIN))
+	s.mux.Handle("PUT /api/participants/", s.authorize(true, s.updateParticipant))
 	s.mux.Handle("DELETE /api/participants/", s.authorize(true, s.deleteParticipant))
 	s.mux.Handle("GET /api/chores", s.authorize(false, s.listChores))
 	s.mux.Handle("POST /api/chores", s.authorize(true, s.createChore))
@@ -173,6 +173,28 @@ func (s *Server) deleteParticipant(w http.ResponseWriter, r *http.Request) {
 	respond(w, map[string]string{"status": "deleted"}, err)
 }
 
+func (s *Server) updateParticipant(w http.ResponseWriter, r *http.Request) {
+	if id, ok := parseActionPath(r.URL.Path, "api", "participants", "name"); ok {
+		if !sameSiteRequest(r) {
+			respond(w, nil, domain.ErrForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		var input struct {
+			Name string `json:"name"`
+		}
+		d := json.NewDecoder(r.Body)
+		d.DisallowUnknownFields()
+		if d.Decode(&input) != nil || d.Decode(new(any)) != io.EOF {
+			writeError(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		updated, err := s.store.RenameParticipant(r.Context(), principal(r), id, input.Name)
+		respond(w, updated, err)
+		return
+	}
+	s.updateParticipantPIN(w, r)
+}
 func (s *Server) updateParticipantPIN(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseActionPath(r.URL.Path, "api", "participants", "pin")
 	if !ok {

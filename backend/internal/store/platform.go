@@ -216,6 +216,16 @@ func (p *Platform) provision(ctx context.Context, name, email, password, parent,
 			return 0, e
 		}
 	}
+	if registration != nil {
+		// A starter child profile has no credential until an adult explicitly sets a PIN.
+		child := "Ребёнок"
+		if parent == child {
+			child = "Ребёнок 1"
+		}
+		if _, e = tx.Exec(ctx, `insert into participants(name,role,pin_hash,pin_code) values($1,'child',null,null)`, child); e != nil {
+			return 0, e
+		}
+	}
 	until := time.Now().UTC()
 	var expiry *time.Time = &until
 	if legacy {

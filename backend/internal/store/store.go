@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 
@@ -107,7 +108,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 }
 
 func (s *Store) ListParticipants(ctx context.Context) ([]Participant, error) {
-	rows, err := s.db.Query(ctx, `select id, name, role, active, created_at from participants where active = true order by id`)
+	rows, err := s.db.Query(ctx, `select id, name, role, active, created_at, coalesce(pin_hash,'')='' and pin_code is null from participants where active = true order by id`)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +117,7 @@ func (s *Store) ListParticipants(ctx context.Context) ([]Participant, error) {
 	participants := make([]Participant, 0)
 	for rows.Next() {
 		var p Participant
-		if err := rows.Scan(&p.ID, &p.Name, &p.Role, &p.Active, &p.CreatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Role, &p.Active, &p.CreatedAt, &p.NeedsPIN); err != nil {
 			return nil, err
 		}
 		p.FamilyID = s.familyID
@@ -229,6 +230,19 @@ func (s *Store) DeleteParticipant(ctx context.Context, participantID int64) erro
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func (s *Store) RenameParticipant(ctx context.Context, id int64, name string) (Participant, error) {
+	p := Participant{FamilyID: s.familyID}
+	err := s.db.QueryRow(ctx, `update participants set name=$2 where id=$1 and active returning id,name,role,active,created_at,coalesce(pin_hash,'')='' and pin_code is null`, id, name).Scan(&p.ID, &p.Name, &p.Role, &p.Active, &p.CreatedAt, &p.NeedsPIN)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Participant{}, ErrNotFound
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return Participant{}, domain.ErrConflict
+	}
+	return p, err
 }
 
 func (s *Store) UpdateParticipantPIN(ctx context.Context, participantID int64, pin string) (Participant, error) {

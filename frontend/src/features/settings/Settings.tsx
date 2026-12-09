@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ChangeEvent, Dispatch, FormEvent, SetStateAction } from 'react'
 import type { Participant, Reward, RewardPeriod, RewardType, Task } from '../../domain/models'
 import { avatarForRole, participantAvatar } from '../../domain/avatar'
@@ -5,8 +6,12 @@ import { rewardPeriodLabels, rewardTypeLabels, roleLabels } from '../shared/labe
 
 export type ParticipantDraft={name:string;role:Participant['role'];pin:string}
 export type RewardDraft={title:string;description:string;period:RewardPeriod;rewardType:RewardType;starCost:number;smileCost:number;participantIds:number[]}
-type Props={participants:Participant[];tasks:Task[];rewards:Reward[];pinEdit:{participantId:number;pin:string}|null;setPinEdit:Dispatch<SetStateAction<{participantId:number;pin:string}|null>>;newParticipant:ParticipantDraft;setNewParticipant:Dispatch<SetStateAction<ParticipantDraft>>;newReward:RewardDraft;setNewReward:Dispatch<SetStateAction<RewardDraft>>;backupBusy:boolean;onSavePin:(p:Participant)=>void;onDeleteParticipant:(p:Participant)=>void;onCreateParticipant:(e:FormEvent)=>void;onExport:()=>void;onImport:(e:ChangeEvent<HTMLInputElement>)=>void;onDeleteReward:(r:Reward)=>void;onCreateReward:(e:FormEvent)=>void;onToggleRewardParticipant:(id:number)=>void}
-export function Settings(props:Props){const {participants,tasks,rewards,pinEdit,setPinEdit,newParticipant,setNewParticipant,newReward,setNewReward,backupBusy:isBackupBusy,onSavePin:saveParticipantPIN,onDeleteParticipant:deleteParticipant,onCreateParticipant:createParticipant,onExport:exportBackup,onImport:importBackup,onDeleteReward:deleteReward,onCreateReward:createReward,onToggleRewardParticipant:toggleRewardParticipant}=props;return (
+type Props={participants:Participant[];tasks:Task[];rewards:Reward[];pinEdit:{participantId:number;pin:string}|null;setPinEdit:Dispatch<SetStateAction<{participantId:number;pin:string}|null>>;newParticipant:ParticipantDraft;setNewParticipant:Dispatch<SetStateAction<ParticipantDraft>>;newReward:RewardDraft;setNewReward:Dispatch<SetStateAction<RewardDraft>>;backupBusy:boolean;onSavePin:(p:Participant)=>void;onRename:(id:number,name:string)=>Promise<unknown>;onDeleteParticipant:(p:Participant)=>void;onCreateParticipant:(e:FormEvent)=>void;onExport:()=>void;onImport:(e:ChangeEvent<HTMLInputElement>)=>void;onDeleteReward:(r:Reward)=>void;onCreateReward:(e:FormEvent)=>void;onToggleRewardParticipant:(id:number)=>void}
+export function Settings(props:Props){const {participants,tasks,rewards,pinEdit,setPinEdit,newParticipant,setNewParticipant,newReward,setNewReward,backupBusy:isBackupBusy,onSavePin:saveParticipantPIN,onDeleteParticipant:deleteParticipant,onCreateParticipant:createParticipant,onExport:exportBackup,onImport:importBackup,onDeleteReward:deleteReward,onCreateReward:createReward,onToggleRewardParticipant:toggleRewardParticipant,onRename}=props;
+const [nameEdit,setNameEdit]=useState<{id:number;name:string}|null>(null)
+const [renaming,setRenaming]=useState(false)
+const [renameError,setRenameError]=useState('')
+return (
         <section className="users-grid">
           {participants.map((person) => (
             <article className="user-card" key={person.id}>
@@ -18,13 +23,28 @@ export function Settings(props:Props){const {participants,tasks,rewards,pinEdit,
               <dl>
                 <div>
                   <dt>PIN</dt>
-                  <dd>6 цифр, задан</dd>
+                  <dd>{person.needsPin ? 'Не задан' : '6 цифр, задан'}</dd>
                 </div>
                 <div>
                   <dt>Сегодня</dt>
                   <dd>{tasks.filter((task) => task.participantId === person.id).length} дел</dd>
                 </div>
               </dl>
+              {nameEdit?.id === person.id ? (
+                <form className="pin-edit" onSubmit={async event => {
+                  event.preventDefault()
+                  if (renaming || !nameEdit.name.trim()) return
+                  setRenaming(true); setRenameError('')
+                  try { await onRename(person.id,nameEdit.name.trim()); setNameEdit(null) }
+                  catch (error) { setRenameError(error instanceof Error ? error.message : 'Не удалось сохранить имя') }
+                  finally { setRenaming(false) }
+                }}>
+                  <label>Имя профиля<input required maxLength={80} value={nameEdit.name} disabled={renaming} onChange={event => setNameEdit({id:person.id,name:event.target.value})} /></label>
+                  <button disabled={renaming || !nameEdit.name.trim() || nameEdit.name.trim() === person.name} type="submit">Сохранить имя</button>
+                  <button disabled={renaming} type="button" onClick={() => {setNameEdit(null);setRenameError('')}}>Отмена</button>
+                  {renameError && <p role="alert">{renameError}</p>}
+                </form>
+              ) : <button disabled={renaming} type="button" onClick={() => {setNameEdit({id:person.id,name:person.name});setRenameError('')}}>Изменить имя</button>}
               {pinEdit?.participantId === person.id ? (
                 <div className="pin-edit">
                   <input
@@ -49,7 +69,7 @@ export function Settings(props:Props){const {participants,tasks,rewards,pinEdit,
               ) : (
                 <div className="user-actions">
                   <button type="button" onClick={() => setPinEdit({ participantId: person.id, pin: '' })}>
-                    Изменить PIN
+                    {person.needsPin ? 'Задать PIN' : 'Изменить PIN'}
                   </button>
                   <button type="button" onClick={() => deleteParticipant(person)}>
                     Удалить

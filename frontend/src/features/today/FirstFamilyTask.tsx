@@ -91,7 +91,7 @@ export function FirstFamilyTask({ childrenProfiles, assignments, ready, visible,
   </h2>
   {assignedProfile ? <div className="stack-form">
     <p role="status">Дело появилось в разделе «Мой день» профиля «{assignedProfile.name}».</p>
-    {childrenProfiles.some(profile => profile.id === assignedProfile.id) && <button type="button" onClick={() => onOpenProfile(assignedProfile)}>Открыть профиль ребёнка</button>}
+    {childrenProfiles.some(profile => profile.id === assignedProfile.id) && (assignedProfile.needsPin ? <button type="button" onClick={onSettings}>Задать PIN ребёнка в настройках</button> : <button type="button" onClick={() => onOpenProfile(assignedProfile)}>Открыть профиль ребёнка</button>)}
    </div> :
    accessError ? <>
     <p role="alert">Не удалось проверить доступ семьи.</p>
