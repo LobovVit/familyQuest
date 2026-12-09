@@ -19,14 +19,14 @@ export function CreateFamily({ onCreated }: { onCreated: (profiles: Participant[
   submitting.current = true
   setBusy(true)
   try {
-   const profiles = await gateway.registerFamily({ name: 'Моя семья', parentName: 'Родитель', pin })
+   const profiles = await gateway.registerFamily({ name: 'Моя семья', parentName: 'Мама', pin })
    await onCreated(profiles, pin)
   }
   catch (error) { setError(error instanceof Error ? error.message : 'Не удалось создать семью. Повторите попытку.') }
   finally { submitting.current = false; setBusy(false) }
  }}>
   <h2>Подключите «Семейные дела»</h2>
-  <p>Задайте PIN родителя. Мы создадим «Мою семью», а название можно изменить позже в настройках.</p>
+  <p>Задайте PIN родителя. Мы создадим «Мою семью» с профилями «Мама» и «Ребёнок». Названия и PIN ребёнка можно настроить позже.</p>
   <label>PIN родителя<input name="pin" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" minLength={6} maxLength={6} required disabled={busy} aria-describedby="family-pin-help" /></label>
   <label>Повторите PIN<input name="confirmPin" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" minLength={6} maxLength={6} required disabled={busy} /></label>
   <p id="family-pin-help">6 цифр для входа в ваш семейный профиль. Не сообщайте PIN детям.</p>

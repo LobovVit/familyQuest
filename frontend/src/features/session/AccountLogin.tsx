@@ -38,19 +38,20 @@ export function AccountLogin({ sso = false, loginUrl = '' }: { sso?: boolean; lo
   {error && <p role="alert">{error}</p>}
   {!loginUrl && !profiles && !onboarding && !busy && <label className="remember-choice"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Запомнить это устройство на 30 дней</label>}
   {onboarding && <CreateFamily onCreated={async (result, parentPIN) => {
-   const parent = result.find(profile => profile.active && profile.role === 'parent')
+   const adults = result.filter(profile => profile.active && profile.role === 'parent')
+   const parent = adults.length === 1 ? adults[0] : undefined
    // A concurrent/recovered setup may already have multiple profiles. In that case
-   // don't choose on the user's behalf; only auto-open a lone parent.
-   if (parent && result.length === 1) {
+   // don't choose between adults; use the PIN only for the sole parent.
+   if (parent) {
     try { login(await gateway.selectAccountProfile(parent.id, parentPIN)); return }
     catch { /* The family exists. Fall back to the normal profile flow. */ }
    }
-   setProfiles(result); setSelected(result.length === 1 && parent ? String(parent.id) : '')
+   setProfiles(result); setSelected(parent ? String(parent.id) : '')
    setOnboarding(false); setCreated(true); setError('')
   }} />}
   {created && <p role="status">Семья создана. Введите PIN родителя, чтобы открыть семейное пространство.</p>}
   {profiles && <form className="stack-form" onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{login(await gateway.selectAccountProfile(Number(selected),pin))}catch(e){setError(e instanceof Error?e.message:'Не удалось войти')}finally{setPin('');setBusy(false)}}}>
-   <label>Семейный профиль<select value={selected} onChange={e=>{setSelected(e.target.value);setPin('')}} required><option value="">Выберите профиль</option>{profiles.filter(p=>p.active).map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
+   <label>Семейный профиль<select value={selected} onChange={e=>{setSelected(e.target.value);setPin('')}} required><option value="">Выберите профиль</option>{profiles.filter(p=>p.active).map(p=><option value={p.id} key={p.id} disabled={p.needsPin}>{p.name}{p.needsPin ? ' (нужно задать PIN)' : ''}</option>)}</select></label>
    <label>PIN профиля<input type="password" inputMode="numeric" autoComplete="off" value={pin} maxLength={6} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,6))}/></label>
    <button disabled={busy||!selected||pin.length!==6}>Открыть профиль</button>
    <button type="button" disabled={busy} onClick={()=>void gateway.logout()}>Выйти из всех сервисов</button>

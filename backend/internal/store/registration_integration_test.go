@@ -87,6 +87,26 @@ func TestSelfRegistrationEndToEnd(t *testing.T) {
 	if err != nil || !pilot.Access || pilot.Paid || pilot.AccessUntil == nil || !pilot.AccessUntil.Equal(pilotUntil) {
 		t.Fatal(pilot, err)
 	}
+
+	pilotRepo, err := p.Family(ctx, pilotID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := pilotRepo.ListParticipants(ctx)
+	if err != nil || len(initial) != 2 || initial[1].Name != "Ребёнок" || !initial[1].NeedsPIN {
+		t.Fatal("initial pilot profiles", initial, err)
+	}
+	if _, err = pilotRepo.CreateParticipant(ctx, Participant{Name: "Папа", Role: domain.RoleParent}, "831567"); err != nil {
+		t.Fatal("add father", err)
+	}
+	for _, name := range []string{"Второй ребёнок", "Третий ребёнок"} {
+		if _, err = pilotRepo.CreateParticipant(ctx, Participant{Name: name, Role: domain.RoleChild}, "831567"); err != nil {
+			t.Fatal("add child", name, err)
+		}
+	}
+	if _, err = pilotRepo.CreateParticipant(ctx, Participant{Name: "Четвёртый ребёнок", Role: domain.RoleChild}, "831567"); !errors.Is(err, domain.ErrConflict) {
+		t.Fatal("pilot child cap changed", err)
+	}
 	openRole := func(role string) *Store {
 		u, _ := url.Parse(databaseURL)
 		u.User = url.UserPassword(role, "registration-test-only")
@@ -132,7 +152,7 @@ func TestSelfRegistrationEndToEnd(t *testing.T) {
 	gateway.Registrar = client
 	call := func(path, body, token, source string, cookies []*http.Cookie) *httptest.ResponseRecorder {
 		method := "POST"
-		if path == "/api/family/name" {
+		if strings.HasSuffix(path, "/name") {
 			method = "PUT"
 		}
 		if body == "" {
@@ -190,7 +210,7 @@ func TestSelfRegistrationEndToEnd(t *testing.T) {
 		t.Fatal("create", created.Code, created.Body.String())
 	}
 	var profiles []domain.Participant
-	if json.Unmarshal(created.Body.Bytes(), &profiles) != nil || len(profiles) != 1 || profiles[0].Name != "Анна" || profiles[0].Role != "parent" {
+	if json.Unmarshal(created.Body.Bytes(), &profiles) != nil || len(profiles) != 2 || profiles[0].Name != "Анна" || profiles[0].Role != "parent" || profiles[0].NeedsPIN || profiles[1].Name != "Ребёнок" || profiles[1].Role != "child" || !profiles[1].NeedsPIN {
 		t.Fatal("new profiles", created.Body.String())
 	}
 	family := profiles[0].FamilyID
@@ -246,11 +266,35 @@ func TestSelfRegistrationEndToEnd(t *testing.T) {
 	if json.Unmarshal(subResponse.Body.Bytes(), &sub) != nil || sub.Name != "Новое название" {
 		t.Fatal("rename not persisted", subResponse.Body.String())
 	}
-	// Parent rights are checked by Core even for valid child sessions.
-	var child int64
-	err = root.pool.QueryRow(ctx, "insert into "+schemaFor(family)+".participants(name,role,pin_hash,pin_code) values('Child','child','unused',null) returning id").Scan(&child)
+	// Starter child is not able to sign in until a separate PIN is explicitly assigned.
+	child := profiles[1].ID
+	for _, pin := range []string{"000000", "739281"} {
+		if w := call("/api/account/profile", fmt.Sprintf(`{"participantId":%d,"pin":"%s"}`, child, pin), "", same, cookies); w.Code == 200 {
+			t.Fatal("default or inherited PIN exposed child profile")
+		}
+	}
+	path := fmt.Sprintf("/api/participants/%d/name", child)
+	for _, tc := range []struct {
+		body, source, token string
+		want                int
+	}{
+		{`{"name":"  Маша  "}`, same, session.Token, 200},
+		{`{"name":"Анна"}`, same, session.Token, 409},
+		{`{"name":"Попытка","role":"parent"}`, same, session.Token, 400},
+		{`{"name":"Попытка"}`, "https://attacker.example", session.Token, 403},
+		{`{"name":"Попытка"}`, same, "", 401},
+	} {
+		if w := call(path, tc.body, tc.token, tc.source, cookies); w.Code != tc.want {
+			t.Fatal("profile rename boundary", w.Code, tc.want, w.Body.String())
+		}
+	}
+	repo, err := p.Family(ctx, family)
 	if err != nil {
 		t.Fatal(err)
+	}
+	records, err := repo.ListParticipants(ctx)
+	if err != nil || len(records) != 2 || records[1].ID != child || records[1].Name != "Маша" || !records[1].NeedsPIN {
+		t.Fatal("an existing starter profile was not renamed in place", records, err)
 	}
 	childToken, err := tokens.ForFamily(family).Issue(domain.Participant{ID: child, FamilyID: family, Role: domain.RoleChild, SessionVersion: 0})
 	if err != nil {
@@ -258,6 +302,9 @@ func TestSelfRegistrationEndToEnd(t *testing.T) {
 	}
 	if w := call("/api/family/name", `{"name":"Child rename"}`, childToken, same, cookies); w.Code != 403 {
 		t.Fatal("child renamed family", w.Code, w.Body.String())
+	}
+	if w := call(path, `{"name":"Self rename"}`, childToken, same, cookies); w.Code != 403 {
+		t.Fatal("child renamed profile", w.Code)
 	}
 	if _, err = core.root.pool.Exec(ctx, `update fq_platform.families set plan='forged' where id=$1`, family); err == nil {
 		t.Fatal("rename grant permits billing changes")

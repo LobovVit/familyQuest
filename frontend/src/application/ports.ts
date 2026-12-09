@@ -61,6 +61,7 @@ export interface FamilyQuestGateway {
  rateBehavior(date: string, target: number, rating: number): Promise<BehaviorRating>
  createParticipant(input: ParticipantDraft): Promise<Participant>
  deleteParticipant(id: number): Promise<unknown>
+ renameParticipant(id: number, name: string): Promise<Participant>
  changePin(id: number, pin: string, proof?: string): Promise<unknown>
  createReward(input: RewardDraft): Promise<unknown>
  deleteReward(id: number): Promise<unknown>

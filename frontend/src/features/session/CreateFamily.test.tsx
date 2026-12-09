@@ -7,12 +7,12 @@ import { AccountLogin } from './AccountLogin'
 import { loginNavigation } from './loginNavigation'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/') })
-const parent = { id: 1, name: 'Родитель', role: 'parent', active: true }
-const child = { id: 2, name: 'Ребёнок', role: 'child', active: true }
+const parent = { id: 1, name: 'Мама', role: 'parent', active: true }
+const child = { id: 2, name: 'Ребёнок', role: 'child', active: true, needsPin: true }
 const token = { participant: parent }
 const connect = () => screen.getByRole('button', { name: 'Подключить семейные дела' })
 function setup(
- registerFamily = vi.fn().mockResolvedValue([parent]),
+ registerFamily = vi.fn().mockResolvedValue([parent,child]),
  selectAccountProfile = vi.fn().mockResolvedValue(token),
  restored: unknown = { onboarding: true },
 ) {
@@ -40,7 +40,7 @@ it('creates the default family on explicit connect and opens the only parent wit
  expect(screen.queryByLabelText('Ваше имя')).toBeNull()
  fireEvent.click(connect())
  await waitFor(() => expect(setSession).toHaveBeenCalledWith(token))
- expect(registerFamily).toHaveBeenCalledWith({ name: 'Моя семья', parentName: 'Родитель', pin: '739281' })
+ expect(registerFamily).toHaveBeenCalledWith({ name: 'Моя семья', parentName: 'Мама', pin: '739281' })
  expect(selectAccountProfile).toHaveBeenCalledExactlyOnceWith(1, '739281')
 })
 it('rejects mismatched PIN confirmation before submitting', async () => {
@@ -85,8 +85,8 @@ it('allows manual PIN input after a failed automatic login without creating twic
  await waitFor(() => expect(setSession).toHaveBeenCalledTimes(1))
  expect(registerFamily).toHaveBeenCalledTimes(1)
 })
-it('does not choose a profile after recovering a concurrently created family with multiple profiles', async () => {
- const { selectAccountProfile } = setup(vi.fn().mockResolvedValue([parent,child]))
+it('does not choose a profile after recovering a concurrently created family with multiple adults', async () => {
+ const { selectAccountProfile } = setup(vi.fn().mockResolvedValue([parent,child,{id:3,name:'Папа',role:'parent',active:true}]))
  await fill()
  fireEvent.click(connect())
  const choice = await screen.findByLabelText('Семейный профиль') as HTMLSelectElement
