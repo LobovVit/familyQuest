@@ -51,6 +51,11 @@ func main() {
 			log.Print("LOVIT reconciliation incomplete; previous access expiries retained")
 		}
 		log.Printf("LOVIT bindings synchronized: %d", count)
+		if os.Getenv("LOVIT_AUTO_BIND") == "1" {
+			if err := application.DiscoverLOVIT(ctx, catalog, client, operator); err != nil && ctx.Err() == nil {
+				log.Print("LOVIT event discovery incomplete; unfinished events will retry")
+			}
+		}
 		timer := time.NewTimer(time.Duration(interval) * time.Second)
 		select {
 		case <-ctx.Done():

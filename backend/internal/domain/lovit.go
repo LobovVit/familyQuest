@@ -29,6 +29,12 @@ func (e LOVITEntitlement) Validate(subject, subscription string, now time.Time) 
 			}
 			break
 		}
+		if e.Reason == "registration_pilot" {
+			if e.Paid || e.ValidUntil == nil || !e.ValidUntil.After(now) || e.ValidUntil.After(now.Add(337*time.Hour)) {
+				return ErrInvalidInput
+			}
+			break
+		}
 		if e.Reason == "complimentary_lifetime" || !e.Paid || e.ValidUntil == nil || !e.ValidUntil.After(now) || !e.Features["children_unlimited"] {
 			return ErrInvalidInput
 		}
@@ -42,4 +48,12 @@ func (e LOVITEntitlement) Validate(subject, subscription string, now time.Time) 
 type LOVITBinding struct {
 	FamilyID       int64
 	SubscriptionID string
+}
+
+type LOVITEvent struct {
+	ID             int64  `json:"id"`
+	SubscriptionID string `json:"subscriptionId"`
+	Revision       int64  `json:"revision"`
+	Kind           string `json:"kind"`
+	SubjectRef     string `json:"subjectRef"`
 }

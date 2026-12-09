@@ -30,7 +30,7 @@ func (p CorePlatform) Subscription(ctx context.Context, id int64) (domain.Family
 }
 func (p *Platform) Paid(ctx context.Context, id int64) (bool, error) {
 	var paid bool
-	e := p.root.pool.QueryRow(ctx, `select exists(select 1 from fq_platform.payments where family_id=$1 and starts_at<=now() and ends_at>now() and refunded_at is null) OR exists(select 1 from fq_platform.lovit_bindings where family_id=$1 and active and not complimentary and access_until>now())`, id).Scan(&paid)
+	e := p.root.pool.QueryRow(ctx, `select exists(select 1 from fq_platform.payments where family_id=$1 and starts_at<=now() and ends_at>now() and refunded_at is null) OR exists(select 1 from fq_platform.lovit_bindings where family_id=$1 and active and paid and access_until>now())`, id).Scan(&paid)
 	return paid, e
 }
 

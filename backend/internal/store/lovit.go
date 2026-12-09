@@ -16,7 +16,7 @@ func LOVITSubject(family int64) string { return "familyquest:" + strconv.FormatI
 // BindLOVIT is an explicit operator action, restricted to unbilled expired families.
 // Existing lifetime grants and payment histories cannot be silently migrated.
 func (p *Platform) BindLOVIT(ctx context.Context, family int64, subscription, operator string) error {
-	return p.bindLOVIT(ctx, family, subscription, operator, false)
+	return p.bindLOVIT(ctx, family, subscription, operator, false, false)
 }
 
 // BindLOVITComplimentary accepts only a verified Portal grant for this exact family.
@@ -27,10 +27,10 @@ func (p *Platform) BindLOVITComplimentary(ctx context.Context, family int64, rig
 	if rights.Access != "active" || !rights.Lifetime {
 		return domain.ErrForbidden
 	}
-	return p.bindLOVIT(ctx, family, rights.SubscriptionID, operator, true)
+	return p.bindLOVIT(ctx, family, rights.SubscriptionID, operator, true, false)
 }
 
-func (p *Platform) bindLOVIT(ctx context.Context, family int64, subscription, operator string, complimentary bool) error {
+func (p *Platform) bindLOVIT(ctx context.Context, family int64, subscription, operator string, allowRegisteredPilot, requireOIDC bool) error {
 	if family <= 0 || !strings.HasPrefix(subscription, "sub_") || len(subscription) > 128 || strings.TrimSpace(operator) == "" {
 		return domain.ErrInvalidInput
 	}
@@ -42,6 +42,15 @@ func (p *Platform) bindLOVIT(ctx context.Context, family int64, subscription, op
 	var schema, status, plan string
 	if err = tx.QueryRow(ctx, `select schema_name,status,plan from fq_platform.families where id=$1 for update`, family).Scan(&schema, &status, &plan); err != nil {
 		return err
+	}
+	if requireOIDC {
+		var eligible bool
+		if err = tx.QueryRow(ctx, `select exists(select 1 from fq_platform.accounts a where a.family_id=$1 and a.email is null and exists(select 1 from fq_platform.identities i where i.family_id=a.family_id))`, family).Scan(&eligible); err != nil {
+			return err
+		}
+		if !eligible || plan != "registered" {
+			return domain.ErrConflict
+		}
 	}
 	var prior string
 	err = tx.QueryRow(ctx, `select subscription_id from fq_platform.lovit_bindings where family_id=$1`, family).Scan(&prior)
@@ -62,7 +71,7 @@ func (p *Platform) bindLOVIT(ctx context.Context, family int64, subscription, op
 	if err = tx.QueryRow(ctx, `select exists(select 1 from fq_platform.payments where family_id=$1)`, family).Scan(&history); err != nil {
 		return err
 	}
-	if status != "active" || until == nil || (until.After(time.Now()) && (!complimentary || plan != "registered")) || history {
+	if status != "active" || until == nil || (until.After(time.Now()) && (!allowRegisteredPilot || plan != "registered")) || history {
 		return domain.ErrConflict
 	}
 	if _, err = tx.Exec(ctx, `insert into fq_platform.lovit_bindings(family_id,subscription_id) values($1,$2)`, family, subscription); err != nil {
@@ -137,10 +146,10 @@ func (p *Platform) ApplyLOVIT(ctx context.Context, family int64, e domain.LOVITE
 	if !managed || oldUntil == nil || history {
 		return domain.ErrConflict
 	}
-	if _, err = tx.Exec(ctx, "update "+pgx.Identifier{schema}.Sanitize()+".service_policy set access_until=$1,children_unlimited=$2,lovit_complimentary=$3 where id", until, active, complimentary); err != nil {
+	if _, err = tx.Exec(ctx, "update "+pgx.Identifier{schema}.Sanitize()+".service_policy set access_until=$1,children_unlimited=$2,lovit_complimentary=$3 where id", until, active && e.Features["children_unlimited"], complimentary); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `update fq_platform.lovit_bindings set revision=$2,active=$3,access_until=$4,complimentary=$5,updated_at=now() where family_id=$1`, family, e.Revision, active, until, complimentary); err != nil {
+	if _, err = tx.Exec(ctx, `update fq_platform.lovit_bindings set revision=$2,active=$3,access_until=$4,complimentary=$5,paid=$6,updated_at=now() where family_id=$1`, family, e.Revision, active, until, complimentary, active && e.Paid); err != nil {
 		return err
 	}
 	if e.Revision > revision {
@@ -173,4 +182,31 @@ func (p *Platform) LOVITBindings(ctx context.Context, after int64) ([]domain.LOV
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// AutoBindLOVIT attaches only an explicit, verified Portal entitlement for an
+// OIDC-created family with no legacy billing. Scope is checked again by ApplyLOVIT.
+func (p *Platform) AutoBindLOVIT(ctx context.Context, family int64, rights domain.LOVITEntitlement, operator string) error {
+	if err := rights.Validate(LOVITSubject(family), rights.SubscriptionID, time.Now()); err != nil {
+		return err
+	}
+	if rights.Access != "active" || (!rights.Paid && !rights.Lifetime) {
+		return domain.ErrForbidden
+	}
+	if err := p.bindLOVIT(ctx, family, rights.SubscriptionID, operator, true, true); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, domain.ErrConflict) {
+			return domain.ErrForbidden
+		}
+		return err
+	}
+	return p.ApplyLOVIT(ctx, family, rights, operator)
+}
+func (p *Platform) LOVITEventCursor(ctx context.Context) (int64, error) {
+	var cursor int64
+	err := p.root.pool.QueryRow(ctx, `select cursor from fq_platform.lovit_event_cursor where singleton`).Scan(&cursor)
+	return cursor, err
+}
+func (p *Platform) AdvanceLOVITEventCursor(ctx context.Context, cursor int64) error {
+	_, err := p.root.pool.Exec(ctx, `update fq_platform.lovit_event_cursor set cursor=greatest(cursor,$1) where singleton`, cursor)
+	return err
 }

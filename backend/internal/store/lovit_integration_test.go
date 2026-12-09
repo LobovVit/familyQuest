@@ -40,7 +40,7 @@ func TestLOVITProjectionPreservesLegacyAndSeparatesPayments(t *testing.T) {
 			_, _ = root.pool.Exec(ctx, "drop role "+roleFor(id))
 		}
 	}()
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 5; i++ {
 		id, e := p.Provision(ctx, fmt.Sprint("Family", i), fmt.Sprint(i, suffix, "@example.test"), "long-password-test", "Parent", "739281", "test", false)
 		if e != nil {
 			t.Fatal(e)
@@ -182,6 +182,47 @@ func TestLOVITProjectionPreservesLegacyAndSeparatesPayments(t *testing.T) {
 	revokedState, err := p.Subscription(ctx, grantFamily)
 	if err != nil || revokedState.Access || revokedState.Paid || revokedState.ChildrenUnlimited || revokedState.ComplimentaryLifetime {
 		t.Fatal("revocation not projected", revokedState, err)
+	}
+	// The event worker admits only centrally billed OIDC-created families.
+	autoFamily := ids[4]
+	auto := rights
+	auto.SubjectRef = LOVITSubject(autoFamily)
+	auto.SubscriptionID = "sub_auto"
+	auto.Access = "active"
+	auto.Paid = true
+	auto.ValidUntil = &until
+	auto.Revision = 3
+	if err = p.AutoBindLOVIT(ctx, autoFamily, auto, "test"); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatal("password account auto-bound", err)
+	}
+	if _, err = root.pool.Exec(ctx, `update fq_platform.accounts set email=null,password_hash=null where family_id=$1`, autoFamily); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.BindIdentity(ctx, "https://identity.example.test", "auto-"+suffix, autoFamily, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.AutoBindLOVIT(ctx, autoFamily, auto, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.AutoBindLOVIT(ctx, autoFamily, auto, "test"); err != nil {
+		t.Fatal("same event replay failed", err)
+	}
+	autoStatus, err := p.Subscription(ctx, autoFamily)
+	if err != nil || !autoStatus.Access || !autoStatus.Paid || !autoStatus.BillingManaged || !autoStatus.ChildrenUnlimited {
+		t.Fatal("paid entitlement not applied", autoStatus, err)
+	}
+	if _, err = root.pool.Exec(ctx, `update fq_platform.lovit_event_cursor set cursor=0 where singleton`); err != nil {
+		t.Fatal(err)
+	}
+	defer root.pool.Exec(ctx, `update fq_platform.lovit_event_cursor set cursor=0 where singleton`)
+	if err = p.AdvanceLOVITEventCursor(ctx, 120); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.AdvanceLOVITEventCursor(ctx, 119); err != nil {
+		t.Fatal(err)
+	}
+	if cursor, e := p.LOVITEventCursor(ctx); e != nil || cursor != 120 {
+		t.Fatal("event cursor rewound", cursor, e)
 	}
 	legacy, err = p.Subscription(ctx, ids[1])
 	if err != nil || legacy.AccessUntil != nil || !legacy.Access {

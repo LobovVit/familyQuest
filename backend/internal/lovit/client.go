@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -63,4 +64,37 @@ func (c *Client) Check(ctx context.Context, subject, subscription string) (Entit
 		return Entitlement{}, err
 	}
 	return e, nil
+}
+
+func (c *Client) Events(ctx context.Context, after int64) ([]domain.LOVITEvent, error) {
+	u, err := url.Parse(c.endpoint)
+	if err != nil || after < 0 {
+		return nil, ErrUnavailable
+	}
+	u.Path = "/v1/events"
+	u.RawQuery = url.Values{"after": {strconv.FormatInt(after, 10)}}.Encode()
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	r.Header.Set("Authorization", "Bearer "+c.token)
+	response, err := c.http.Do(r)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, ErrUnavailable
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 65537))
+	if err != nil || len(data) > 65536 {
+		return nil, ErrUnavailable
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	var events []domain.LOVITEvent
+	if d.Decode(&events) != nil || events == nil || d.Decode(new(any)) != io.EOF || len(events) > 100 {
+		return nil, ErrUnavailable
+	}
+	return events, nil
 }

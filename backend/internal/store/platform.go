@@ -39,6 +39,9 @@ func (p *Platform) Migrate(ctx context.Context) error {
  access_until timestamptz,
  updated_at timestamptz not null default now());
  alter table fq_platform.lovit_bindings add column if not exists complimentary boolean not null default false;
+ alter table fq_platform.lovit_bindings add column if not exists paid boolean not null default true;
+ create table if not exists fq_platform.lovit_event_cursor(singleton boolean primary key default true check(singleton),cursor bigint not null check(cursor>=0));
+ insert into fq_platform.lovit_event_cursor(singleton,cursor) values(true,0) on conflict do nothing;
  -- Preserve existing password accounts while allowing OIDC-only family owners.
  do $$ begin
  if exists(select 1 from pg_constraint where conrelid='fq_platform.accounts'::regclass and conname='accounts_pkey' and pg_get_constraintdef(oid)='PRIMARY KEY (email)') then
@@ -351,7 +354,7 @@ func (p *Platform) Account(ctx context.Context, email, password string) (int64, 
 }
 func (p *Platform) Subscription(ctx context.Context, id int64) (domain.FamilySubscription, error) {
 	v := domain.FamilySubscription{FamilyID: id}
-	e := p.root.pool.QueryRow(ctx, `select f.name,f.status,f.created_at,f.plan,coalesce(a.email,''),exists(select 1 from fq_platform.payments x where x.family_id=f.id and x.starts_at<=now() and x.ends_at>now() and x.refunded_at is null) OR exists(select 1 from fq_platform.lovit_bindings b where b.family_id=f.id and b.active and not b.complimentary and b.access_until>now()) from fq_platform.families f join fq_platform.accounts a on a.family_id=f.id where f.id=$1`, id).Scan(&v.Name, &v.Status, &v.RegisteredAt, &v.Plan, &v.OwnerEmail, &v.Paid)
+	e := p.root.pool.QueryRow(ctx, `select f.name,f.status,f.created_at,f.plan,coalesce(a.email,''),exists(select 1 from fq_platform.payments x where x.family_id=f.id and x.starts_at<=now() and x.ends_at>now() and x.refunded_at is null) OR exists(select 1 from fq_platform.lovit_bindings b where b.family_id=f.id and b.active and b.paid and b.access_until>now()) from fq_platform.families f join fq_platform.accounts a on a.family_id=f.id where f.id=$1`, id).Scan(&v.Name, &v.Status, &v.RegisteredAt, &v.Plan, &v.OwnerEmail, &v.Paid)
 	if e != nil {
 		return v, e
 	}
