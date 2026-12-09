@@ -37,7 +37,17 @@ export function AccountLogin({ sso = false, loginUrl = '' }: { sso?: boolean; lo
   <p>Один аккаунт для всех подключённых сервисов. Подписка на каждый сервис оформляется отдельно.</p>
   {error && <p role="alert">{error}</p>}
   {!loginUrl && !profiles && !onboarding && !busy && <label className="remember-choice"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Запомнить это устройство на 30 дней</label>}
-  {onboarding && <CreateFamily onCreated={result => { setProfiles(result); setSelected(String(result.find(profile => profile.active && profile.role === 'parent')?.id ?? '')); setOnboarding(false); setCreated(true); setError('') }} />}
+  {onboarding && <CreateFamily onCreated={async (result, parentPIN) => {
+   const parent = result.find(profile => profile.active && profile.role === 'parent')
+   // A concurrent/recovered setup may already have multiple profiles. In that case
+   // don't choose on the user's behalf; only auto-open a lone parent.
+   if (parent && result.length === 1) {
+    try { login(await gateway.selectAccountProfile(parent.id, parentPIN)); return }
+    catch { /* The family exists. Fall back to the normal profile flow. */ }
+   }
+   setProfiles(result); setSelected(result.length === 1 && parent ? String(parent.id) : '')
+   setOnboarding(false); setCreated(true); setError('')
+  }} />}
   {created && <p role="status">Семья создана. Введите PIN родителя, чтобы открыть семейное пространство.</p>}
   {profiles && <form className="stack-form" onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{login(await gateway.selectAccountProfile(Number(selected),pin))}catch(e){setError(e instanceof Error?e.message:'Не удалось войти')}finally{setPin('');setBusy(false)}}}>
    <label>Семейный профиль<select value={selected} onChange={e=>{setSelected(e.target.value);setPin('')}} required><option value="">Выберите профиль</option>{profiles.filter(p=>p.active).map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
