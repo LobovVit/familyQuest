@@ -23,3 +23,9 @@ services:
     tmpfs: ["/tmp:size=16m,mode=1777"]
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
+    networks: [data, billing-egress]
+
+networks:
+  # PostgreSQL is on the internal data network from the Access overlay.
+  # Only this worker uses the separate network for outbound LOVIT HTTPS.
+  billing-egress: {}

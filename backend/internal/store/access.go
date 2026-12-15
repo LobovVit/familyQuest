@@ -51,7 +51,7 @@ func (p *Platform) ConfigureAccess(ctx context.Context, role string) error {
 		return fmt.Errorf("access role requires no administrative attributes or memberships")
 	}
 	name := pgx.Identifier{role}.Sanitize()
-	if _, e = tx.Exec(ctx, "alter role "+name+" noinherit; grant usage on schema fq_platform to "+name+"; grant select on fq_platform.accounts,fq_platform.families,fq_platform.payments,fq_platform.identities,fq_platform.lovit_bindings to "+name); e != nil {
+	if _, e = tx.Exec(ctx, "alter role "+name+" noinherit; grant usage on schema fq_platform to "+name+"; grant select on fq_platform.accounts,fq_platform.families,fq_platform.payments,fq_platform.identities,fq_platform.lovit_bindings,fq_platform.lovit_oidc_candidates to "+name); e != nil {
 		return e
 	}
 	return tx.Commit(ctx)

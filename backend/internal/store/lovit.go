@@ -15,12 +15,8 @@ func LOVITSubject(family int64) string { return "familyquest:" + strconv.FormatI
 
 // portalAutoBindAccount is shared by the read-only checkout check and the
 // transactional binding guard: an OIDC link alone is not a new account.
-const portalAutoBindAccount = `select exists(
- select 1 from fq_platform.families f
- join fq_platform.accounts a on a.family_id=f.id
- where f.id=$1 and f.plan='registered' and a.email is null and a.password_hash is null
- and exists(select 1 from fq_platform.identities i where i.family_id=f.id)
-)`
+const portalAutoBindAccount = `select exists(select 1 from fq_platform.lovit_oidc_candidates where family_id=$1)`
+const lovitHasLocalPayments = `select exists(select 1 from fq_platform.lovit_local_payment_history where family_id=$1)`
 
 func (p *Platform) LOVITAutoBindCandidate(ctx context.Context, family int64) (bool, error) {
 	var eligible bool
@@ -83,7 +79,7 @@ func (p *Platform) bindLOVIT(ctx context.Context, family int64, subscription, op
 	if err = tx.QueryRow(ctx, "select access_until from "+pgx.Identifier{schema}.Sanitize()+".service_policy where id for update").Scan(&until); err != nil {
 		return err
 	}
-	if err = tx.QueryRow(ctx, `select exists(select 1 from fq_platform.payments where family_id=$1)`, family).Scan(&history); err != nil {
+	if err = tx.QueryRow(ctx, lovitHasLocalPayments, family).Scan(&history); err != nil {
 		return err
 	}
 	if status != "active" || until == nil || (until.After(time.Now()) && (!allowRegisteredPilot || plan != "registered")) || history {
@@ -155,7 +151,7 @@ func (p *Platform) ApplyLOVIT(ctx context.Context, family int64, e domain.LOVITE
 	if err = tx.QueryRow(ctx, "select access_until,billing_managed from "+pgx.Identifier{schema}.Sanitize()+".service_policy where id for update").Scan(&oldUntil, &managed); err != nil {
 		return err
 	}
-	if err = tx.QueryRow(ctx, `select exists(select 1 from fq_platform.payments where family_id=$1)`, family).Scan(&history); err != nil {
+	if err = tx.QueryRow(ctx, lovitHasLocalPayments, family).Scan(&history); err != nil {
 		return err
 	}
 	if !managed || oldUntil == nil || history {

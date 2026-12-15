@@ -42,6 +42,9 @@ func main() {
 	defer db.Close()
 	// Migrations/bindings/grants are an explicit deployment operation, not startup work.
 	catalog := store.NewPlatform(db)
+	if err := catalog.CheckLOVITSyncRuntime(ctx); err != nil {
+		log.Fatal("dedicated LOVIT sync database role is not configured correctly")
+	}
 	for {
 		count, err := application.SyncPass(ctx, catalog, client, operator)
 		if ctx.Err() != nil {
