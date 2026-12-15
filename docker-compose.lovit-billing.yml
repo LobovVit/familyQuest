@@ -3,6 +3,10 @@ services:
   lovit-sync:
     build:
       context: ./backend
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+        APP_COMMIT: ${APP_COMMIT:-unknown}
+        APP_BUILT_AT: ${APP_BUILT_AT:-unknown}
     command: ["familyquest-lovit-sync"]
     environment:
       DATABASE_URL: ${LOVIT_SYNC_DATABASE_URL:?Set the database URL of the billing sync operator}

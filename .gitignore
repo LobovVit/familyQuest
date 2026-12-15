@@ -24,6 +24,7 @@ docker-compose.override.yml
 .access-proxy-enabled
 
 .self-registration-enabled
+.lovit-billing-enabled
 
 # Local coordination reports and protected production handoffs
 /artifacts/

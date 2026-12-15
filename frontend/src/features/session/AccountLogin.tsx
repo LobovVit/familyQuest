@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CreateFamily } from './CreateFamily'
 import { loginNavigation } from './loginNavigation'
+import { rememberCheckoutEntry, returnToCheckout } from './checkoutReturn'
 import { useRuntime } from '../../application/runtime'
 import { useSession } from '../../application/useSession'
 import '../family/family.css'
@@ -17,14 +18,16 @@ export function AccountLogin({ sso = false, loginUrl = '' }: { sso?: boolean; lo
  const [remember,setRemember]=useState(false),[profiles,setProfiles]=useState<Participant[]|null>(null),[selected,setSelected]=useState(''),[pin,setPin]=useState('')
  useEffect(() => {
   if (!sso) return
+  rememberCheckoutEntry()
   const complete=new URLSearchParams(window.location.search).get('sso') === 'complete'
   let active = true
   setBusy(true)
   void (complete ? gateway.ssoSession() : gateway.restoreAccount()).then(result => {
    if (!active) return
    if (complete) session.clearSession()
-   const url = new URL(window.location.href); url.searchParams.delete('sso')
+   const url = new URL(window.location.href); url.searchParams.delete('sso'); url.searchParams.delete('checkout')
    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+   if (Array.isArray(result) && returnToCheckout()) return
    setProfiles(Array.isArray(result) ? result : null)
    setOnboarding(result !== null && !Array.isArray(result) && result.onboarding)
    if (!complete && result === null && loginUrl) loginNavigation.open(loginUrl)
@@ -38,6 +41,7 @@ export function AccountLogin({ sso = false, loginUrl = '' }: { sso?: boolean; lo
   {error && <p role="alert">{error}</p>}
   {!loginUrl && !profiles && !onboarding && !busy && <label className="remember-choice"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Запомнить это устройство на 30 дней</label>}
   {onboarding && <CreateFamily onCreated={async (result, parentPIN) => {
+   if (returnToCheckout()) return
    const adults = result.filter(profile => profile.active && profile.role === 'parent')
    const parent = adults.length === 1 ? adults[0] : undefined
    // A concurrent/recovered setup may already have multiple profiles. In that case

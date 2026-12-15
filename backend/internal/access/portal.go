@@ -111,6 +111,7 @@ func (g *Gateway) portalAccount(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == PortalBillingPath {
 		historyReader, ok := p.catalog.(interface {
 			HasPaymentHistory(context.Context, int64) (bool, error)
+			LOVITAutoBindCandidate(context.Context, int64) (bool, error)
 		})
 		if !ok {
 			fail(w, 503, "Billing context unavailable")
@@ -130,6 +131,15 @@ func (g *Gateway) portalAccount(w http.ResponseWriter, r *http.Request) {
 			eligibility = "payment_history"
 		} else if sub.Access || paid {
 			eligibility = "existing_access"
+		} else if !sub.BillingManaged {
+			canBind, err := historyReader.LOVITAutoBindCandidate(r.Context(), family)
+			if err != nil {
+				fail(w, 503, "Billing context unavailable")
+				return
+			}
+			if !canBind {
+				eligibility = "payment_history"
+			}
 		}
 		jsonResponse(w, 200, map[string]any{"connected": true, "subjectRef": "familyquest:" + strconv.FormatInt(family, 10), "name": sub.Name, "eligibility": eligibility, "billingManaged": sub.BillingManaged})
 		return

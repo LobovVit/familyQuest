@@ -192,6 +192,9 @@ func TestLOVITProjectionPreservesLegacyAndSeparatesPayments(t *testing.T) {
 	auto.Paid = true
 	auto.ValidUntil = &until
 	auto.Revision = 3
+	if candidate, err := p.LOVITAutoBindCandidate(ctx, autoFamily); err != nil || candidate {
+		t.Fatal("password account offered paid checkout", candidate, err)
+	}
 	if err = p.AutoBindLOVIT(ctx, autoFamily, auto, "test"); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatal("password account auto-bound", err)
 	}
@@ -200,6 +203,9 @@ func TestLOVITProjectionPreservesLegacyAndSeparatesPayments(t *testing.T) {
 	}
 	if err = p.BindIdentity(ctx, "https://identity.example.test", "auto-"+suffix, autoFamily, "test"); err != nil {
 		t.Fatal(err)
+	}
+	if candidate, err := p.LOVITAutoBindCandidate(ctx, autoFamily); err != nil || !candidate {
+		t.Fatal("OIDC account not offered paid checkout", candidate, err)
 	}
 	if err = p.AutoBindLOVIT(ctx, autoFamily, auto, "test"); err != nil {
 		t.Fatal(err)
