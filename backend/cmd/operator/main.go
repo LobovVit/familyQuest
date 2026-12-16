@@ -21,7 +21,7 @@ func main() {
 }
 func run() error {
 	if len(os.Args) != 2 {
-		return fmt.Errorf("usage: operator bind-lovit|bind-lovit-complimentary|sync-lovit|migrate|notification-status|provision|claim-legacy|registry|payment|refund|suspend|resume|reset-account|bind-identity|grant-runtime|grant-core|grant-access < input.json")
+		return fmt.Errorf("usage: operator bind-lovit|bind-lovit-complimentary|sync-lovit|migrate|notification-status|provision|claim-legacy|registry|payment|refund|suspend|resume|reset-account|bind-identity|grant-runtime|grant-core|grant-access|grant-lovit-sync < input.json")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -133,7 +133,7 @@ func run() error {
 			return e
 		}
 		return json.NewEncoder(os.Stdout).Encode(v)
-	case "grant-runtime", "grant-core", "grant-access":
+	case "grant-runtime", "grant-core", "grant-access", "grant-lovit-sync":
 		var in struct{ Role string }
 		if e = decode(&in); e != nil {
 			return e
@@ -143,6 +143,9 @@ func run() error {
 		}
 		if cmd == "grant-access" {
 			return p.ConfigureAccess(ctx, in.Role)
+		}
+		if cmd == "grant-lovit-sync" {
+			return p.ConfigureLOVITSync(ctx, in.Role)
 		}
 		return p.ConfigureRuntime(ctx, in.Role)
 	case "reset-account":

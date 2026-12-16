@@ -3,6 +3,10 @@ services:
   lovit-sync:
     build:
       context: ./backend
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+        APP_COMMIT: ${APP_COMMIT:-unknown}
+        APP_BUILT_AT: ${APP_BUILT_AT:-unknown}
     command: ["familyquest-lovit-sync"]
     environment:
       DATABASE_URL: ${LOVIT_SYNC_DATABASE_URL:?Set the database URL of the billing sync operator}
@@ -19,3 +23,9 @@ services:
     tmpfs: ["/tmp:size=16m,mode=1777"]
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
+    networks: [data, billing-egress]
+
+networks:
+  # PostgreSQL is on the internal data network from the Access overlay.
+  # Only this worker uses the separate network for outbound LOVIT HTTPS.
+  billing-egress: {}

@@ -13,6 +13,17 @@ import (
 
 func LOVITSubject(family int64) string { return "familyquest:" + strconv.FormatInt(family, 10) }
 
+// portalAutoBindAccount is shared by the read-only checkout check and the
+// transactional binding guard: an OIDC link alone is not a new account.
+const portalAutoBindAccount = `select exists(select 1 from fq_platform.lovit_oidc_candidates where family_id=$1)`
+const lovitHasLocalPayments = `select exists(select 1 from fq_platform.lovit_local_payment_history where family_id=$1)`
+
+func (p *Platform) LOVITAutoBindCandidate(ctx context.Context, family int64) (bool, error) {
+	var eligible bool
+	err := p.root.pool.QueryRow(ctx, portalAutoBindAccount, family).Scan(&eligible)
+	return eligible, err
+}
+
 // BindLOVIT is an explicit operator action, restricted to unbilled expired families.
 // Existing lifetime grants and payment histories cannot be silently migrated.
 func (p *Platform) BindLOVIT(ctx context.Context, family int64, subscription, operator string) error {
@@ -45,10 +56,10 @@ func (p *Platform) bindLOVIT(ctx context.Context, family int64, subscription, op
 	}
 	if requireOIDC {
 		var eligible bool
-		if err = tx.QueryRow(ctx, `select exists(select 1 from fq_platform.accounts a where a.family_id=$1 and a.email is null and exists(select 1 from fq_platform.identities i where i.family_id=a.family_id))`, family).Scan(&eligible); err != nil {
+		if err = tx.QueryRow(ctx, portalAutoBindAccount, family).Scan(&eligible); err != nil {
 			return err
 		}
-		if !eligible || plan != "registered" {
+		if !eligible {
 			return domain.ErrConflict
 		}
 	}
@@ -68,7 +79,7 @@ func (p *Platform) bindLOVIT(ctx context.Context, family int64, subscription, op
 	if err = tx.QueryRow(ctx, "select access_until from "+pgx.Identifier{schema}.Sanitize()+".service_policy where id for update").Scan(&until); err != nil {
 		return err
 	}
-	if err = tx.QueryRow(ctx, `select exists(select 1 from fq_platform.payments where family_id=$1)`, family).Scan(&history); err != nil {
+	if err = tx.QueryRow(ctx, lovitHasLocalPayments, family).Scan(&history); err != nil {
 		return err
 	}
 	if status != "active" || until == nil || (until.After(time.Now()) && (!allowRegisteredPilot || plan != "registered")) || history {
@@ -140,7 +151,7 @@ func (p *Platform) ApplyLOVIT(ctx context.Context, family int64, e domain.LOVITE
 	if err = tx.QueryRow(ctx, "select access_until,billing_managed from "+pgx.Identifier{schema}.Sanitize()+".service_policy where id for update").Scan(&oldUntil, &managed); err != nil {
 		return err
 	}
-	if err = tx.QueryRow(ctx, `select exists(select 1 from fq_platform.payments where family_id=$1)`, family).Scan(&history); err != nil {
+	if err = tx.QueryRow(ctx, lovitHasLocalPayments, family).Scan(&history); err != nil {
 		return err
 	}
 	if !managed || oldUntil == nil || history {

@@ -44,6 +44,15 @@ if [[ -f .self-registration-enabled ]]; then
   compose+=(-f docker-compose.onboarding.yml)
   services+=(provisioner)
 fi
+if [[ -f .lovit-billing-enabled ]]; then
+  [[ -f .access-proxy-enabled && -f docker-compose.lovit-billing.yml ]] || { echo 'LOVIT reconciliation requires Access and the billing overlay' >&2; exit 1; }
+  compose+=(-f docker-compose.lovit-billing.yml)
+  services+=(lovit-sync)
+elif [[ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=lovit-sync")" ]]; then
+  echo 'LOVIT reconciliation exists without its deployment marker; refusing to remove it as an orphan' >&2
+  exit 1
+fi
+
 echo "==> Building and restarting Docker Compose project: $PROJECT"
 "${compose[@]}" config --quiet
 "${compose[@]}" up --build -d --remove-orphans

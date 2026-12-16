@@ -42,6 +42,16 @@ func (p *Platform) Migrate(ctx context.Context) error {
  alter table fq_platform.lovit_bindings add column if not exists paid boolean not null default true;
  create table if not exists fq_platform.lovit_event_cursor(singleton boolean primary key default true check(singleton),cursor bigint not null check(cursor>=0));
  insert into fq_platform.lovit_event_cursor(singleton,cursor) values(true,0) on conflict do nothing;
+ create table if not exists fq_platform.lovit_sync_runtime(singleton boolean primary key default true check(singleton),role_name name not null);
+ alter table fq_platform.families add column if not exists lovit_lock boolean not null default false check(not lovit_lock);
+ create or replace view fq_platform.lovit_oidc_candidates as
+ select f.id as family_id from fq_platform.families f
+ join fq_platform.accounts a on a.family_id=f.id
+ where f.plan='registered' and a.email is null and a.password_hash is null
+ and exists(select 1 from fq_platform.identities i where i.family_id=f.id);
+ create or replace view fq_platform.lovit_local_payment_history as
+ select distinct family_id from fq_platform.payments;
+
  -- Preserve existing password accounts while allowing OIDC-only family owners.
  do $$ begin
  if exists(select 1 from pg_constraint where conrelid='fq_platform.accounts'::regclass and conname='accounts_pkey' and pg_get_constraintdef(oid)='PRIMARY KEY (email)') then
@@ -267,6 +277,9 @@ func (p *Platform) provision(ctx context.Context, name, email, password, parent,
 			return 0, e
 		}
 		if _, e = tx.Exec(ctx, "grant "+role+" to "+pgx.Identifier{registration.coreRole}.Sanitize()); e != nil {
+			return 0, e
+		}
+		if e = grantConfiguredLOVITFamily(ctx, tx, schema); e != nil {
 			return 0, e
 		}
 		if _, e = tx.Exec(ctx, `insert into fq_platform.audit(family_id,action,operator) values($1,'self-register','oidc')`, id); e != nil {
