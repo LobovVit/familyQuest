@@ -50,6 +50,20 @@ func (p *Platform) bindLOVIT(ctx context.Context, family int64, subscription, op
 		return err
 	}
 	defer rollback(tx)
+	// Explicit operators can grant the configured worker access to this
+	// family's policy. Serialize with ConfigureLOVITSync before locking any
+	// family row. The automatic worker path never executes GRANT.
+	if !requireOIDC {
+		if _, err = tx.Exec(ctx, `select pg_advisory_xact_lock(88340219)`); err != nil {
+			return err
+		}
+	}
+	grantExplicit := func(schema string) error {
+		if requireOIDC {
+			return nil
+		}
+		return grantConfiguredLOVITFamily(ctx, tx, schema)
+	}
 	var schema, status, plan string
 	if err = tx.QueryRow(ctx, `select schema_name,status,plan from fq_platform.families where id=$1 for update`, family).Scan(&schema, &status, &plan); err != nil {
 		return err
@@ -69,6 +83,10 @@ func (p *Platform) bindLOVIT(ctx context.Context, family int64, subscription, op
 		if prior != subscription {
 			return domain.ErrConflict
 		}
+		// A same-subscription operator retry also repairs pre-fix bindings.
+		if err = grantExplicit(schema); err != nil {
+			return err
+		}
 		return tx.Commit(ctx)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -84,6 +102,9 @@ func (p *Platform) bindLOVIT(ctx context.Context, family int64, subscription, op
 	}
 	if status != "active" || until == nil || (until.After(time.Now()) && (!allowRegisteredPilot || plan != "registered")) || history {
 		return domain.ErrConflict
+	}
+	if err = grantExplicit(schema); err != nil {
+		return err
 	}
 	if _, err = tx.Exec(ctx, `insert into fq_platform.lovit_bindings(family_id,subscription_id) values($1,$2)`, family, subscription); err != nil {
 		return err

@@ -21,8 +21,9 @@ func grantLOVITFamily(ctx context.Context, tx pgx.Tx, schema, role string) error
 	return err
 }
 
-// Provisioning and role setup share the family-DDL lock. Every newly created
-// OIDC family inherits the policy-only grant, never a schema-wide role.
+// The caller must hold the family-DDL lock shared by role setup, OIDC
+// provisioning, and explicit operator bindings. Grant only the selected
+// family's policy columns; never grant a schema-wide role.
 func grantConfiguredLOVITFamily(ctx context.Context, tx pgx.Tx, schema string) error {
 	var role string
 	err := tx.QueryRow(ctx, `select role_name::text from fq_platform.lovit_sync_runtime where singleton`).Scan(&role)
