@@ -1,4 +1,13 @@
-.env
+*.env.*
+*.zip
+*.bak
 *.pat
 *.sql
 *.dump
+*.json
+*.env
+*.key
+*.pem
+*.tar*
+*.log
+bootstrap/
