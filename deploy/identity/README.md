@@ -1,6 +1,10 @@
 # Общий сервер идентификации LOVIT
 
 Этот runbook описывает развёртывание и восстановление общего Identity.
+За выпуск, совместимость Login и откат отвечает сопровождающий платформы
+LOVIT Portal. [Общий порядок выпуска и проверки](https://github.com/LobovVit/lovitPortal/blob/main/docs/identity.md)
+описывает обязанности владельцев продуктов. В этом каталоге находятся
+Compose, подготовка базы и проверка восстановления инфраструктуры.
 Сборка login UI и применяемые патчи описаны в
 [инструкции Portal](https://github.com/LobovVit/lovitPortal/tree/main/deploy/identity-login).
 Регистрация клиентов и правила интеграции FamilyQuest собраны в [SSO](../../docs/sso.md).
