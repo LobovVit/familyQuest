@@ -3,6 +3,7 @@ module github.com/lobov/familyquest/backend
 go 1.27.5
 
 require (
+	github.com/LobovVit/lovitPortal/sdk v0.2.0-rc.1
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/go-jose/go-jose/v4 v4.1.6
 	github.com/jackc/pgx/v5 v5.9.2
@@ -24,3 +25,5 @@ require (
 	golang.org/x/text v0.42.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
+
+replace github.com/LobovVit/lovitPortal/sdk => ./third_party/lovit-sdk

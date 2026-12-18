@@ -1,11 +1,9 @@
 package identity
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 )
@@ -36,29 +34,9 @@ func (l *Login) VerifyLogout(r *http.Request) (Subject, error) {
 	if r.ParseForm() != nil || len(r.PostForm["logout_token"]) != 1 {
 		return Subject{}, fail
 	}
-	id, err := l.verifier.Verify(oidc.ClientContext(r.Context(), l.client), r.PostForm.Get("logout_token"))
+	id, err := l.verifier.Backchannel(oidc.ClientContext(r.Context(), l.client), r.PostForm.Get("logout_token"), l.now())
 	if err != nil {
 		return Subject{}, fail
 	}
-	var c struct {
-		SessionID string                     `json:"sid"`
-		TokenID   string                     `json:"jti"`
-		Issued    int64                      `json:"iat"`
-		Nonce     json.RawMessage            `json:"nonce"`
-		Events    map[string]json.RawMessage `json:"events"`
-	}
-	if id.Claims(&c) != nil || c.TokenID == "" || len(c.Nonce) > 0 || (id.Subject == "" && c.SessionID == "") || len(c.SessionID) > 512 || len(id.Subject) > 512 {
-		return Subject{}, fail
-	}
-	event, ok := c.Events["http://schemas.openid.net/event/backchannel-logout"]
-	var object map[string]json.RawMessage
-	if !ok || json.Unmarshal(event, &object) != nil || object == nil || len(object) != 0 {
-		return Subject{}, fail
-	}
-	now := time.Now()
-	issued := time.Unix(c.Issued, 0)
-	if issued.After(now.Add(time.Minute)) || issued.Before(now.Add(-16*time.Minute)) {
-		return Subject{}, fail
-	}
-	return Subject{Issuer: l.config.Issuer, ID: id.Subject, SessionID: c.SessionID}, nil
+	return Subject{Issuer: id.Issuer, ID: id.Subject, SessionID: id.SessionID, LogoutID: id.TokenID, IssuedAt: id.IssuedAt}, nil
 }

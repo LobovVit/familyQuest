@@ -14,12 +14,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/LobovVit/lovitPortal/sdk"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 )
 
 type Subject struct {
 	Issuer, ID, SessionID string
+	LogoutID              string    `json:"-"`
+	IssuedAt              time.Time `json:"-"`
 	RememberDays          int
 }
 type Config struct{ Issuer, ClientID, ClientSecret, RedirectURL string }
@@ -32,7 +35,7 @@ type Login struct {
 	endSession string
 	config     Config
 	oauth      oauth2.Config
-	verifier   *oidc.IDTokenVerifier
+	verifier   *sdk.Verifier
 	client     *http.Client
 	mu         sync.Mutex
 	flows      map[string]flow
@@ -89,7 +92,7 @@ func New(ctx context.Context, c Config) (*Login, error) {
 			return nil, err
 		}
 	}
-	return &Login{endSession: metadata.EndSession, config: c, oauth: oauth2.Config{ClientID: c.ClientID, ClientSecret: c.ClientSecret, RedirectURL: c.RedirectURL, Endpoint: endpoint, Scopes: []string{oidc.ScopeOpenID}}, verifier: provider.Verifier(&oidc.Config{ClientID: c.ClientID, SupportedSigningAlgs: []string{oidc.RS256, oidc.ES256}}), client: client, flows: map[string]flow{}, secure: redirect.Scheme == "https", now: time.Now}, nil
+	return &Login{endSession: metadata.EndSession, config: c, oauth: oauth2.Config{ClientID: c.ClientID, ClientSecret: c.ClientSecret, RedirectURL: c.RedirectURL, Endpoint: endpoint, Scopes: []string{oidc.ScopeOpenID}}, verifier: sdk.NewVerifier(provider, c.ClientID), client: client, flows: map[string]flow{}, secure: redirect.Scheme == "https", now: time.Now}, nil
 }
 func random() string {
 	var b [32]byte
@@ -177,18 +180,11 @@ func (l *Login) Complete(w http.ResponseWriter, r *http.Request) (Subject, error
 	if !ok {
 		return Subject{}, fail
 	}
-	id, err := l.verifier.Verify(ctx, raw)
-	if err != nil || id.Subject == "" || len(id.Subject) > 512 || subtle.ConstantTimeCompare([]byte(id.Nonce), []byte(f.nonce)) != 1 {
+	id, err := l.verifier.Login(ctx, raw, f.nonce, l.now())
+	if err != nil {
 		return Subject{}, fail
 	}
-	var claims struct {
-		AuthorizedParty string `json:"azp"`
-		SessionID       string `json:"sid"`
-	}
-	if id.Claims(&claims) != nil || (claims.AuthorizedParty != "" && claims.AuthorizedParty != l.config.ClientID) || (len(id.Audience) > 1 && claims.AuthorizedParty != l.config.ClientID) {
-		return Subject{}, fail
-	}
-	return Subject{Issuer: l.config.Issuer, ID: id.Subject, RememberDays: f.rememberDays, SessionID: claims.SessionID}, nil
+	return Subject{Issuer: id.Issuer, ID: id.Subject, RememberDays: f.rememberDays, SessionID: id.SessionID, IssuedAt: id.IssuedAt}, nil
 }
 
 // ReturnURL never accepts a caller-controlled redirect destination.

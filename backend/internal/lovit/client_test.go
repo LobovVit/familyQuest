@@ -53,3 +53,30 @@ func TestClientScopeFreshnessAndNoRedirect(t *testing.T) {
 		t.Fatal("redirect leaked credential")
 	}
 }
+
+func TestExplicitFamilyGrantContract(t *testing.T) {
+	for _, tc := range []struct {
+		name, omit string
+		ok         bool
+	}{
+		{"explicit grant", "", true}, {"missing paid", "paid", false}, {"missing expiry", "validUntil", false},
+		{"no family capability", "features", false}, {"missing subscription", "subscriptionId", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := map[string]any{"productId": "familyquest", "subjectRef": "familyquest:7", "subscriptionId": "sub_fixture",
+				"access": "active", "paid": false, "lifetime": true, "reason": "complimentary_lifetime", "validUntil": nil,
+				"features": map[string]bool{"children_unlimited": true}, "evaluatedAt": time.Now(), "revision": 1}
+			delete(v, tc.omit)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(v) }))
+			defer srv.Close()
+			c, err := New(srv.URL, strings.Repeat("x", 40))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := c.Check(context.Background(), "familyquest:7", "sub_fixture")
+			if (err == nil) != tc.ok || (!tc.ok && got.Access == "active") {
+				t.Fatal("unexpected grant", err)
+			}
+		})
+	}
+}

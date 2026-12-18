@@ -1,0 +1,37 @@
+{
+  "now": "2026-01-01T00:00:00Z",
+  "base": {
+    "productId": "lovit-health", "subjectRef": "lovit-health:fixture",
+    "subscriptionId": "sub_demo", "access": "active", "reason": "confirmed_payment",
+    "paid": true, "lifetime": false, "validUntil": "2026-01-02T00:00:00Z",
+    "features": {"core": true}, "limits": {}
+  },
+  "cases": [
+    {"name":"paid", "want":"active"},
+    {"name":"pilot", "set":{"paid":false,"reason":"registration_pilot"}, "want":"active"},
+    {"name":"lifetime", "set":{"lifetime":true,"reason":"complimentary_lifetime","paid":false,"validUntil":null}, "want":"active"},
+    {"name":"deadline", "set":{"validUntil":"2026-01-01T00:00:00Z"}, "want":"expired"},
+    {"name":"past", "set":{"validUntil":"2025-12-31T23:59:59Z"}, "want":"expired"},
+    {"name":"expired", "set":{"access":"expired","features":{}}, "want":"expired"},
+    {"name":"suspended", "set":{"access":"suspended","features":{}}, "want":"suspended"},
+    {"name":"no binding", "set":{"access":"not_registered","subscriptionId":""}, "want":"not_registered"},
+    {"name":"other product", "set":{"productId":"lovit-menu"}, "want":"invalid"},
+    {"name":"other workspace", "set":{"subjectRef":"lovit-health:other"}, "want":"invalid"},
+    {"name":"missing subscription", "drop":["subscriptionId"], "want":"invalid"},
+    {"name":"unknown state", "set":{"access":"trial"}, "want":"invalid"},
+    {"name":"paid pilot", "set":{"reason":"registration_pilot"}, "want":"invalid"},
+    {"name":"unknown payment reason", "set":{"reason":"pending"}, "want":"invalid"},
+    {"name":"ambiguous reason", "set":{"reason":null}, "want":"invalid"},
+    {"name":"missing paid", "drop":["paid"], "want":"invalid"},
+    {"name":"no core", "set":{"features":{}}, "want":"invalid"},
+    {"name":"mistyped core", "set":{"features":{"core":1}}, "want":"invalid"},
+    {"name":"unpaid", "set":{"paid":false}, "want":"invalid"},
+    {"name":"missing expiry", "drop":["validUntil"], "want":"invalid"},
+    {"name":"missing timezone", "set":{"validUntil":"2026-01-02T00:00:00"}, "want":"invalid"},
+    {"name":"null deadline", "set":{"validUntil":null}, "want":"invalid"},
+    {"name":"paid lifetime", "set":{"lifetime":true,"reason":"complimentary_lifetime","validUntil":null}, "want":"invalid"},
+    {"name":"lifetime without null", "set":{"lifetime":true,"reason":"complimentary_lifetime","paid":false}, "drop":["validUntil"], "want":"invalid"},
+    {"name":"lifetime without explicit paid", "set":{"lifetime":true,"reason":"complimentary_lifetime","validUntil":null}, "drop":["paid"], "want":"invalid"},
+    {"name":"ambiguous lifetime", "set":{"lifetime":null}, "want":"invalid"}
+  ]
+}

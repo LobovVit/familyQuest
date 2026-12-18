@@ -45,6 +45,12 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      - name: Verify the pinned LOVIT SDK
+        run: |
+          test "$(git rev-parse HEAD:backend/third_party/lovit-sdk)" = "$(cat third_party/lovit-sdk.tree)"
+          test "$(go list -m -f '{{.Version}} {{.Replace.Path}}' github.com/LobovVit/lovitPortal/sdk)" = "v0.2.0-rc.1 ./third_party/lovit-sdk"
+          cd third_party/lovit-sdk
+          go test -mod=readonly -race ./...
       - run: go test -race ./...
       - run: go vet ./...
       - name: Check reachable Go vulnerabilities

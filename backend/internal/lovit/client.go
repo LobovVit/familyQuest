@@ -6,13 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/lobov/familyquest/backend/internal/domain"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/LobovVit/lovitPortal/sdk"
+	"github.com/lobov/familyquest/backend/internal/domain"
 )
 
 var ErrUnavailable = errors.New("LOVIT entitlement unavailable")
@@ -60,7 +62,14 @@ func (c *Client) Check(ctx context.Context, subject, subscription string) (Entit
 	if d.Decode(&e) != nil || d.Decode(new(any)) != io.EOF {
 		return Entitlement{}, ErrUnavailable
 	}
-	if err = e.Validate(subject, subscription, time.Now()); err != nil {
+	// Check the wire data before the projection can collapse absent booleans
+	// into false or confuse a missing deadline with explicit lifetime access.
+	now := time.Now()
+	grant, err := sdk.ParseGrant(data, "familyquest", subject, subscription, now)
+	if err != nil || subscription == "" || grant.State != e.Access {
+		return Entitlement{}, domain.ErrInvalidInput
+	}
+	if err = e.Validate(subject, subscription, now); err != nil {
 		return Entitlement{}, err
 	}
 	return e, nil
