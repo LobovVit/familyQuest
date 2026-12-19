@@ -1,9 +1,13 @@
+import { useEffect, useRef } from 'react'
+import { localDate } from '../../domain/date'
 import type { Dispatch, SetStateAction } from 'react'
 import type { BenefitType, ChoreDraft, Participant, Schedule, TimeWindow } from '../../domain/models'
 import { participantAvatar } from '../../domain/avatar'
 import { benefitLabels, scheduleLabels, windowLabels } from '../shared/labels'
 export function ChoreEditor({
   draft,
+  isNew,
+  busy,
   onCancel,
   onSave,
   onToggleParticipant,
@@ -11,17 +15,21 @@ export function ChoreEditor({
   setDraft,
 }: {
   draft: ChoreDraft
+  isNew: boolean
+  busy: boolean
   onCancel: () => void
   onSave: () => void
   onToggleParticipant: (participantId: number) => void
   participants: Participant[]
   setDraft: Dispatch<SetStateAction<ChoreDraft>>
 }) {
+  const title = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (isNew) title.current?.focus() }, [isNew])
   return (
-    <div className="chore-editor">
+    <fieldset className="chore-editor" disabled={busy}>
       <label>
         Название
-        <input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+        <input ref={title} maxLength={160} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
       </label>
       <label>
         Описание
@@ -34,7 +42,8 @@ export function ChoreEditor({
             value={draft.schedule}
             onChange={(event) => {
               const schedule = event.target.value as Schedule
-              setDraft({ ...draft, schedule, timeWindow: schedule === 'daily' ? draft.timeWindow : '' })
+              setDraft({ ...draft, schedule, timeWindow: schedule === 'daily' ? draft.timeWindow : '',
+                onceDate: isNew && schedule === 'once' ? localDate(new Date()) : undefined })
             }}
           >
             {Object.entries(scheduleLabels).map(([value, label]) => (
@@ -44,7 +53,10 @@ export function ChoreEditor({
             ))}
           </select>
         </label>
-        <label>
+        {isNew && draft.schedule === 'once' ? <label>Дата
+          <input type="date" min="2000-01-01" max="2100-12-31" required value={draft.onceDate ?? ''}
+            onInput={e => setDraft({ ...draft, onceDate: e.currentTarget.value })} />
+        </label> : <label>
           Когда
           <select
             disabled={draft.schedule !== 'daily'}
@@ -57,7 +69,7 @@ export function ChoreEditor({
               </option>
             ))}
           </select>
-        </label>
+        </label>}
       </div>
       <label>
         Польза
@@ -87,10 +99,10 @@ export function ChoreEditor({
         <button type="button" onClick={onCancel}>
           Отмена
         </button>
-        <button type="button" onClick={onSave}>
-          Сохранить
+        <button type="button" disabled={isNew && draft.schedule === 'once' && (!draft.onceDate || draft.onceDate < '2000-01-01' || draft.onceDate > '2100-12-31')} onClick={onSave}>
+          {busy ? 'Сохраняем…' : 'Сохранить'}
         </button>
       </div>
-    </div>
+    </fieldset>
   )
 }

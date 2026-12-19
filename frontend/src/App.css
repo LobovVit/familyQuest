@@ -676,9 +676,15 @@ label {
   grid-template-columns: 1fr;
 }
 
+.catalog .panel, .chore-card, .chore-editor, .chore-editor label, .chore-editor :is(input, select, textarea) {
+  min-width: 0;
+}
+.catalog .section-heading, .chore-card {
+  overflow-wrap: anywhere;
+}
 .chore-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: 10px;
   margin-top: 14px;
 }
@@ -741,6 +747,9 @@ label {
 }
 
 .chore-editor {
+  border: 0;
+  padding: 0;
+  margin: 0;
   display: grid;
   gap: 12px;
 }

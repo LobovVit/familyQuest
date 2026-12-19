@@ -16,6 +16,9 @@ import { MathTraining } from './learning/MathTraining'
 import { ActivityRewards } from './learning/ActivityRewards'
 import { FamilyOverview } from './overview/FamilyOverview'
 import { Sports } from './sports/Sports'
+import { IdeaPicker } from './family/ActivityLibrary'
+import { oneOffChore, type ChoreIdea } from './family/choreIdeas'
+import type { Activity } from './family/library'
 import { FamilyLife } from './family/FamilyLife'
 import { type ChangeEvent, useEffect, useMemo, useState } from 'react'
 import '../App.css'
@@ -61,6 +64,8 @@ export function FamilyQuestWorkspace({sso=false, miniApp=false, saas=false, navi
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
   const [isCheckingPin, setIsCheckingPin] = useState(false)
   const [editingChoreId, setEditingChoreId] = useState<number | 'new' | null>(null)
+  const [activity, setActivity] = useState<Activity>()
+  const [savingChore, setSavingChore] = useState(false)
   const [choreDraft, setChoreDraft] = useState<ChoreDraft>(() => emptyChoreDraft())
   const [newParticipant, setNewParticipant] = useState({ name: '', role: 'child' as Participant['role'], pin: '' })
   const [pinEdit, setPinEdit] = useState<{ participantId: number; pin: string } | null>(null)
@@ -170,12 +175,25 @@ export function FamilyQuestWorkspace({sso=false, miniApp=false, saas=false, navi
     return false
   }
 
-  function startNewChore() {
+  function planActivity(idea: Activity) {
+    setActivity(idea)
+    if (isMyDay) setSelectedDate(localDate(new Date()))
+    setActiveTab('family')
+  }
+
+  // FamilyLife owns the editable copy once it has mounted.
+  useEffect(() => {
+    if (activeTab === 'family') setActivity(undefined)
+  }, [activeTab])
+
+  function startNewChore(idea?: ChoreIdea) {
     if (!requireCurrentParticipant()) {
       return
     }
     setError('')
-    setChoreDraft(emptyChoreDraft())
+    if (editingChoreId !== null || currentParticipant?.role !== 'parent') return
+    const child = miniApp && childrenProfiles.find(p => p.id === Number(selectedChild))
+    setChoreDraft(idea ? oneOffChore(idea, isMyDay ? localDate(new Date()) : selectedDate, child ? [child.id] : []) : emptyChoreDraft())
     setEditingChoreId('new')
     setActiveTab('catalog')
   }
@@ -227,7 +245,8 @@ export function FamilyQuestWorkspace({sso=false, miniApp=false, saas=false, navi
       setError('Выберите хотя бы одного участника')
       return
     }
-    if (editingChoreId === null) return
+    if (editingChoreId === null || savingChore) return
+    setSavingChore(true)
     setError('')
     try {
       const payload = {
@@ -241,6 +260,8 @@ export function FamilyQuestWorkspace({sso=false, miniApp=false, saas=false, navi
       cancelEditChore()
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Не удалось сохранить обязанность')
+    } finally {
+      setSavingChore(false)
     }
   }
 
@@ -504,6 +525,8 @@ export function FamilyQuestWorkspace({sso=false, miniApp=false, saas=false, navi
           data.addParticipant(profile)
           return profile
         }}
+        onActivity={planActivity}
+        showTelegram={saas && sso && !miniApp}
         onAssign={draft => actions.saveChore('new', draft)}
         onOpenProfile={askForParticipant}
         onSettings={() => setActiveTab('users')}
@@ -516,6 +539,11 @@ export function FamilyQuestWorkspace({sso=false, miniApp=false, saas=false, navi
 
       {!currentParticipant && activeTab === 'day' && <FamilyOverview date={selectedDate} participants={participants} />}
 
+      {isMyDay && currentParticipant?.role === 'parent' && !isLoading && !data.loadError &&
+        (!currentParticipant.familyId || assignments.some(a => childrenProfiles.some(child => a.participantId === child.id))) &&
+        <div className="day-ideas">{editingChoreId === null
+          ? <IdeaPicker onChore={startNewChore} onChoose={planActivity} />
+          : <button type="button" onClick={() => setActiveTab('catalog')}>Продолжить редактирование дела</button>}</div>}
       {activeTab === 'today' && currentParticipant && ['parent', 'child'].includes(currentParticipant.role) && <MyDay participant={currentParticipant} tasks={tasks} assignments={assignments} summary={dayLeaderboard.find(entry => entry.participantId === currentParticipant.id)} loading={isLoading} loadError={data.loadError} onRetry={() => void data.refresh()} busyTask={busyTask} reviewCount={tasksForReview.length} onComplete={completeTask} onNavigate={section => {
         if (section === 'day') setSelectedDate(today)
         setActiveTab(section)
@@ -526,9 +554,13 @@ export function FamilyQuestWorkspace({sso=false, miniApp=false, saas=false, navi
 
       {activeTab === 'sport' && currentParticipant && (currentParticipant.role === 'parent' || currentParticipant.role === 'child') && <Sports key={currentParticipant.id} current={currentParticipant} participants={participants} date={selectedDate} onProgress={() => { void data.refresh() }} />}
 
-      {activeTab === 'family' && currentParticipant && (currentParticipant.role === 'parent' || currentParticipant.role === 'child') && <FamilyLife key={currentParticipant.id} current={currentParticipant} participants={participants} date={selectedDate} onProgress={() => { void data.refresh() }} />}
+      {activeTab === 'family' && currentParticipant && (currentParticipant.role === 'parent' || currentParticipant.role === 'child') && <FamilyLife initialActivity={activity} key={currentParticipant.id} current={currentParticipant} participants={participants} date={selectedDate} onProgress={() => { void data.refresh() }} />}
 
-      {currentParticipant?.role === 'parent' && activeTab === 'catalog' && <Catalog chores={chores} editingId={editingChoreId} onAdd={startNewChore} onEdit={startEditChore} newEditor={<ChoreEditor draft={choreDraft} onCancel={cancelEditChore} onSave={saveChore} onToggleParticipant={toggleDraftParticipant} participants={participants} setDraft={setChoreDraft} />} editor={() => <ChoreEditor draft={choreDraft} onCancel={cancelEditChore} onSave={saveChore} onToggleParticipant={toggleDraftParticipant} participants={participants} setDraft={setChoreDraft} />} />}
+      {currentParticipant?.role === 'parent' && activeTab === 'catalog' && <Catalog
+        chores={chores} editingId={editingChoreId} onAdd={() => startNewChore()} onEdit={startEditChore}
+        library={<IdeaPicker onChore={startNewChore} onChoose={planActivity} />}
+        editor={<ChoreEditor busy={savingChore} draft={choreDraft} isNew={editingChoreId === 'new'} onCancel={cancelEditChore} onSave={saveChore}
+          onToggleParticipant={toggleDraftParticipant} participants={participants} setDraft={setChoreDraft} />} />}
 
       {currentParticipant?.role === 'parent' && activeTab === 'users' && !!currentParticipant.familyId && <><FamilySubscription /><LearningProfiles participants={participants} /></>}
       {currentParticipant?.role === 'parent' && activeTab === 'users' && <MCPConnections key={currentParticipant.id} participants={participants} confirm={confirmation.ask} />}

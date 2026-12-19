@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { IdeaPicker } from '../family/ActivityLibrary'
+import { oneOffChore, type ChoreIdea } from '../family/choreIdeas'
+import type { Activity } from '../family/library'
 import { localDate } from '../../domain/date'
 import { useRuntime } from '../../application/runtime'
 import type { Assignment, ChoreDraft, Participant } from '../../domain/models'
@@ -13,9 +16,11 @@ type Props = {
  onAssign: (draft: ChoreDraft) => Promise<unknown>
  onOpenProfile: (profile: Participant) => void
  onSettings: () => void
+ onActivity: (activity: Activity) => void
+ showTelegram: boolean
 }
 
-export function FirstFamilyTask({ childrenProfiles, assignments, ready, visible, onAddChild, onAssign, onOpenProfile, onSettings }: Props) {
+export function FirstFamilyTask({ childrenProfiles, assignments, ready, visible, onAddChild, onAssign, onOpenProfile, onSettings, onActivity, showTelegram }: Props) {
  const { gateway } = useRuntime()
  const [subscription, setSubscription] = useState<FamilySubscription>()
  const [accessError, setAccessError] = useState(false)
@@ -23,6 +28,8 @@ export function FirstFamilyTask({ childrenProfiles, assignments, ready, visible,
  const [name, setName] = useState('')
  const [pin, setPin] = useState('')
  const [title, setTitle] = useState('')
+ const [idea, setIdea] = useState<ChoreIdea>()
+ const titleInput = useRef<HTMLInputElement>(null)
  const [selectedId, setSelectedId] = useState(0)
  const [assignedProfile, setAssignedProfile] = useState<Participant>()
  const [busy, setBusy] = useState(false)
@@ -66,9 +73,14 @@ export function FirstFamilyTask({ childrenProfiles, assignments, ready, visible,
   setBusy(true)
   try {
    if (child) {
-    await onAssign({ title: title.trim(), description: '', schedule: 'once', onceDate: localDate(new Date()), timeWindow: '', benefitType: 'self', executionMode: 'assigned', baseValue: 20, participantIds: [child.id] })
+    const date = localDate(new Date())
+    const draft = oneOffChore({
+     title: title.trim(), description: idea?.description ?? '', benefitType: idea?.benefitType ?? 'self',
+    }, date, [child.id])
+    await onAssign(draft)
     setAssignedProfile(child)
-    setTitle('')
+    setTitle(draft.title)
+    setIdea(undefined)
    } else {
     const profile = await onAddChild(name.trim(), pin)
     setSelectedId(profile.id)
@@ -90,8 +102,13 @@ export function FirstFamilyTask({ childrenProfiles, assignments, ready, visible,
    {assignedProfile ? 'Дело назначено' : child ? 'Назначьте дело на сегодня' : 'Добавьте ребёнка'}
   </h2>
   {assignedProfile ? <div className="stack-form">
-    <p role="status">Дело появилось в разделе «Мой день» профиля «{assignedProfile.name}».</p>
+    <p role="status">«{title}» появилось в разделе «Мой день» профиля «{assignedProfile.name}».</p>
     {childrenProfiles.some(profile => profile.id === assignedProfile.id) && (assignedProfile.needsPin ? <button type="button" onClick={onSettings}>Задать PIN ребёнка в настройках</button> : <button type="button" onClick={() => onOpenProfile(assignedProfile)}>Открыть профиль ребёнка</button>)}
+    {showTelegram && <aside className="family-telegram-tip">
+     <strong>Проверять дела с телефона</strong>
+     <p>В Telegram можно назначать дела и оценивать выполненные. Ребёнку свой Telegram не нужен.</p>
+     <a href="https://lovit.tech/telegram?product=familyquest" target="_blank" rel="noopener noreferrer">Как открыть «Семейные дела» в Telegram ↗</a>
+    </aside>}
    </div> :
    accessError ? <>
     <p role="alert">Не удалось проверить доступ семьи.</p>
@@ -107,8 +124,18 @@ export function FirstFamilyTask({ childrenProfiles, assignments, ready, visible,
        {childrenProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
       </select></label>
       : <p>Для профиля «{child.name}»</p>}
-     <small>Разовое дело · 20 ⭐ за подтверждение с оценкой 5</small>
-     <label>Название дела<input required maxLength={160} value={title} disabled={busy} placeholder="Например, полить цветы" onChange={event => setTitle(event.target.value)} /></label>
+     <small>Разовое дело{idea && ` · около ${idea.minutes} мин`} · 20 ⭐ за подтверждение с оценкой 5</small>
+     {!title && !idea && <IdeaPicker disabled={busy} onChoose={onActivity} onChore={value => {
+      setIdea(value)
+      setTitle(value.title)
+      setError('')
+      titleInput.current?.focus()
+     }} />}
+     <label>Название дела<input ref={titleInput} required maxLength={160} value={title} disabled={busy} placeholder="Например, полить цветы" onChange={event => setTitle(event.target.value)} /></label>
+     {idea && <>
+      <label>Подсказка ребёнку<textarea placeholder="Например, проверь, что в рюкзаке есть пенал" rows={3} value={idea.description} disabled={busy} onChange={event => setIdea({ ...idea, description: event.target.value })} /></label>
+      <button type="button" disabled={busy} onClick={() => { setIdea(undefined); setTitle(''); titleInput.current?.focus() }}>Очистить выбранное дело</button>
+     </>}
     </> : <>
      <p>Ребёнок сможет открыть свой профиль по PIN и отметить выполненное дело.</p>
      <label>Имя ребёнка<input required maxLength={80} value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label>

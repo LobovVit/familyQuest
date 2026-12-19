@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Participant } from '../../domain/models'
 import { useFamilyLife } from '../../application/useFamilyLife'
 import { emptyDraft, entryDraft, gardenMilestones, isDue, kindIcons, kindLabels, type FamilyDraft, type FamilyEntry, type FamilyKind } from '../../domain/family'
 import { ActivityLibrary } from './ActivityLibrary'
-import { activityDraft } from './library'
+import { activityDraft, type Activity } from './library'
 import { FamilyEditor } from './FamilyEditor'
 import { FamilyCard } from './FamilyCard'
 import './family.css'
@@ -11,13 +11,17 @@ import './family.css'
 type View = 'today' | 'activities' | 'garden' | FamilyKind
 type Editor = { kind: FamilyKind; draft: FamilyDraft; entry?: FamilyEntry }
 const views: Array<{ id: View; label: string; icon: string }> = [{ id: 'today', label: 'Сегодня вместе', icon: '☀️' }, { id: 'activities', label: 'Чем займёмся?', icon: '🎲' }, ...Object.entries(kindLabels).filter(([id]) => id !== 'sport').map(([id, label]) => ({ id: id as FamilyKind, label, icon: kindIcons[id as FamilyKind] })), { id: 'garden', label: 'Наш сад', icon: '🌳' }]
-export function FamilyLife({ current, participants, date, onProgress }: { current: Participant; participants: Participant[]; date: string; onProgress?: () => void }) {
+export function FamilyLife({ current, participants, date, onProgress, initialActivity }: { initialActivity?: Activity; current: Participant; participants: Participant[]; date: string; onProgress?: () => void }) {
   const data = useFamilyLife(onProgress)
   const [view, setView] = useState<View>('today')
   const [showArchive, setShowArchive] = useState(false)
-  const [editor, setEditor] = useState<Editor | null>(null)
+  const [editor, setEditor] = useState<Editor | null>(() =>
+    initialActivity ? { kind: 'adventure', draft: activityDraft(initialActivity, date) } : null)
   const [search, setSearch] = useState('')
   const editorAnchor = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (editor) editorAnchor.current?.querySelector('input')?.focus()
+  }, [editor])
   const family = participants.filter(p => p.active && (p.role === 'parent' || p.role === 'child'))
   const milestones = gardenMilestones(data.entries)
   const due = data.entries.filter(e => isDue(e, date))
@@ -51,7 +55,7 @@ export function FamilyLife({ current, participants, date, onProgress }: { curren
         {memories.length > 0 && <><h2>В этот день раньше</h2><div className="family-grid">{memories.map(card)}</div></>}
         <div className="family-prompt"><h3>Вопрос для разговора</h3><p>Что сегодня порадовало тебя и чем мы можем помочь друг другу?</p><button onClick={() => open('council', { ...emptyDraft(date), title: 'Наш семейный совет', description: 'Что порадовало? Кого хочется поблагодарить? Что изменим? Что попробуем вместе?' })}>Начать семейный совет</button></div>
       </section>}
-      {view === 'activities' && <ActivityLibrary onChoose={a => open('adventure', activityDraft(a, date))} />}
+      {view === 'activities' && !editor && <ActivityLibrary onChoose={a => open('adventure', activityDraft(a, date))} />}
       {view === 'garden' && <section className="family-section"><div><h2>Наш общий сад</h2><p className="family-muted">Дни участия, завершённые приключения, освоенные навыки и воспоминания. Пропуски ничего не отнимают.</p></div><div className="family-stats"><div><strong>{milestones.length}</strong><span>сохранённых достижений</span></div><div><strong>{data.entries.filter(e => e.events.some(v => v.kind === 'repeat')).length}</strong><span>занятий хочется повторить</span></div><div><strong>{data.entries.filter(e => e.kind === 'habit' && !e.archived).length}</strong><span>привычек продолжаем</span></div></div>{milestones.length ? <div className="family-garden">{milestones.slice(0, 100).map(m => <div className="family-plant" key={m.key}><span aria-hidden="true">{m.icon}</span><strong>{m.title}</strong><small>{m.date}</small></div>)}</div> : <div className="family-empty"><span aria-hidden="true">🌱</span><h3>Первый росток впереди</h3><p>Отметьте участие в привычке, завершите приключение или сохраните воспоминание.</p></div>}{milestones.length > 100 && <p>Показаны последние 100 достижений. Вся история сохранена в карточках.</p>}</section>}
       {!['today', 'activities', 'garden'].includes(view) && <section className="family-section"><div className="family-row"><h2>{kindIcons[view as FamilyKind]} {kindLabels[view as FamilyKind]}</h2><button className="family-primary" onClick={() => open(view as FamilyKind)}>+ Добавить</button></div><div className="family-row"><label className="family-search">Найти карточку<input placeholder="Название, ценность или история" value={search} onChange={e => setSearch(e.target.value)} /></label><label className="family-checkbox"><input type="checkbox" checked={showArchive} onChange={e => setShowArchive(e.target.checked)} />Показать архив</label></div>{selected.length ? <div className="family-grid">{selected.map(card)}</div> : <div className="family-empty"><span aria-hidden="true">{kindIcons[view as FamilyKind]}</span><h3>{showArchive ? 'В архиве пока пусто' : search ? 'Ничего не найдено' : 'Начните с одной карточки'}</h3><p>{showArchive ? 'Архив сохраняет историю завершённых дел.' : 'Можно выбрать готовый вариант или придумать свой.'}</p></div>}</section>}
     </>}

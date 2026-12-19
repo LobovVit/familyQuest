@@ -50,6 +50,7 @@ it.each([false,true])('only saves consent after explicit SDK permission: %s',asy
 it('does not auto-link after entering a code or create a family',async()=>{
  const {client}=setup(false)
  await screen.findByLabelText('Код привязки')
+ expect(screen.getByRole('link', {name:'Привязка в Делодне'}).getAttribute('href')).toBe('https://portal.example/telegram?product=familyquest')
  fireEvent.change(screen.getByLabelText('Код привязки'),{target:{value:'tgl_test_code'}})
  fireEvent.click(screen.getByRole('button',{name:'Отправить код'}))
  await waitFor(()=>expect(client.claim).toHaveBeenCalledWith('tgl_test_code'))
